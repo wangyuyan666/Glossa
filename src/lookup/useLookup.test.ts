@@ -14,10 +14,10 @@ describe("explanationAsText", () => {
       "fallback",
     );
 
-    expect(text).toContain("释义模式：translate");
-    expect(text).toContain("英文表达：I've got this.");
-    expect(text).toContain("I've got this：口语里表示我来处理。");
-    expect(text).toContain("Leave it to me.（更强调交给我。）");
+    expect(text).toContain("Mode: translate");
+    expect(text).toContain("English: I've got this.");
+    expect(text).toContain("I've got this: 口语里表示我来处理。");
+    expect(text).toContain("Leave it to me. (更强调交给我。)");
   });
 
   it("ignores fields from branches other than the explicit mode", () => {
@@ -29,7 +29,7 @@ describe("explanationAsText", () => {
       },
       "fallback",
     );
-    expect(text).toContain("英文表达：I've got this.");
+    expect(text).toContain("English: I've got this.");
     expect(text).not.toContain("错误分支");
   });
 

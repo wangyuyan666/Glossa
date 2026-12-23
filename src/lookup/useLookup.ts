@@ -33,8 +33,8 @@ export function explanationAsText(exp: Partial<Explanation>, fallback: string): 
     const grammarIssue = text(exp.grammar?.issue);
     if (grammarIssue) {
       const corrected = text(exp.grammar?.corrected);
-      const fix = corrected ? `\n改正：${corrected}` : "";
-      lines.push(`语法问题：${grammarIssue}${fix}`);
+      const fix = corrected ? `\nCorrected: ${corrected}` : "";
+      lines.push(`Grammar issue: ${grammarIssue}${fix}`);
     }
   }
 
@@ -46,48 +46,53 @@ export function explanationAsText(exp: Partial<Explanation>, fallback: string): 
     const collocations = Array.isArray(exp.collocations)
       ? exp.collocations.filter((item): item is string => typeof item === "string")
       : [];
-    if (collocations.length) lines.push(`常见搭配：${collocations.join("、")}`);
+    if (collocations.length) lines.push(`Collocations: ${collocations.join(", ")}`);
     if (exp.example && typeof exp.example === "object") {
       const exampleEn = text(exp.example.en);
-      if (exampleEn) lines.push(`例句：${exampleEn} — ${text(exp.example.zh)}`);
+      if (exampleEn) {
+        const exampleZh = text(exp.example.zh);
+        lines.push(exampleZh ? `Example: ${exampleEn} — ${exampleZh}` : `Example: ${exampleEn}`);
+      }
     }
   }
 
   if (!mode || mode === "sentence") {
-    if (text(exp.translation)) lines.push(`译文：${text(exp.translation)}`);
+    if (text(exp.translation)) lines.push(`Translation: ${text(exp.translation)}`);
     if (text(exp.structure)) lines.push(text(exp.structure));
     const keyPoints = records(exp.keyPoints);
     if (keyPoints.length) {
-      lines.push(keyPoints.map((point) => `${text(point.term)}：${text(point.note)}`).join("\n"));
+      lines.push(keyPoints.map((point) => `${text(point.term)}: ${text(point.note)}`).join("\n"));
     }
   }
 
   if (!mode || mode === "translate") {
-    if (text(exp.english)) lines.push(`英文表达：${text(exp.english)}`);
+    if (text(exp.english)) lines.push(`English: ${text(exp.english)}`);
     const wordChoice = records(exp.wordChoice);
     if (wordChoice.length) {
-      lines.push(wordChoice.map((point) => `${text(point.term)}：${text(point.note)}`).join("\n"));
+      lines.push(wordChoice.map((point) => `${text(point.term)}: ${text(point.note)}`).join("\n"));
     }
     const alternatives = records(exp.alternatives);
     if (alternatives.length) {
       lines.push(
-        `其他说法：${alternatives
+        `Alternatives: ${alternatives
           .map((alt) => {
             const when = text(alt.when);
-            return `${text(alt.text)}${when ? `（${when}）` : ""}`;
+            return `${text(alt.text)}${when ? ` (${when})` : ""}`;
           })
-          .join("；")}`,
+          .join("; ")}`,
       );
     }
   }
 
   if (!lines.length) return fallback;
-  if (mode) lines.unshift(`释义模式：${mode}`);
+  if (mode) lines.unshift(`Mode: ${mode}`);
   return lines.join("\n");
 }
 
 function lookupAsText(text: string, context: string | null): string {
-  return context ? `选中的内容：${text}\n\n所在原句：${context}` : `选中的内容：${text}`;
+  return context
+    ? `Selected text: ${text}\n\nContext sentence: ${context}`
+    : `Selected text: ${text}`;
 }
 
 /** 一次查询的完整状态机：释义流式渲染 + 多轮追问 + 落库。 */

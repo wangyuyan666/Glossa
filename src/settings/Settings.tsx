@@ -96,7 +96,7 @@ const NAV_ITEMS: {
   {
     id: "general",
     label: "通用与存储",
-    desc: "设置解释语言，查看本地配置文件位置与安全说明",
+    desc: "设置 AI 释义语言与交互方式，管理备份与本地存储",
     icon: IconGear,
   },
 ];
@@ -693,8 +693,8 @@ export function Settings() {
                           value={settings.nativeLanguage || "中文"}
                           onChange={(e) => patch({ nativeLanguage: e.target.value })}
                         >
-                          <option value="中文">中文</option>
-                          <option value="英文">英文</option>
+                          <option value="中文">中文（英汉释义）</option>
+                          <option value="英文">英文（英英释义）</option>
                           {settings.nativeLanguage &&
                             settings.nativeLanguage !== "中文" &&
                             settings.nativeLanguage !== "英文" && (
@@ -706,7 +706,9 @@ export function Settings() {
                         <IconChevronDown className="select-field__arrow" />
                       </span>
                     </label>
-                    <p className="muted">决定模型用哪种语言为你解释单词和句子。</p>
+                    <p className="muted">
+                      仅控制 AI 释义与追问回复所使用的语言，不影响软件界面语言。
+                    </p>
 
                     <label className="inline">
                       链式查询

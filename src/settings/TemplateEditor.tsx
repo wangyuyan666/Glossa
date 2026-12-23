@@ -16,7 +16,7 @@ interface Props {
 }
 
 const VARIABLE_HELP: Record<string, string> = {
-  nativeLanguage: "解释语言，取「通用」里配的值",
+  nativeLanguage: "AI 释义语言，取「通用与存储 → 解释语言」的配置值",
   context: "选中内容所在的原句；没有时替换成空串。通常不需要——选中内容本身在用户消息里发",
 };
 

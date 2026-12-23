@@ -321,7 +321,11 @@ function SentenceBody({
       <GrammarNote grammar={grammar} />
 
       {translationText && (
-        <Panel tone="ok" icon={<IconTranslate />} title="中文翻译">
+        <Panel
+          tone="ok"
+          icon={<IconTranslate />}
+          title={/[\u4e00-\u9fff]/.test(translationText) ? "中文翻译" : "句意改写"}
+        >
           <p className="card__sense">{translationText}</p>
         </Panel>
       )}

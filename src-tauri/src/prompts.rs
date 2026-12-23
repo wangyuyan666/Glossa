@@ -7,8 +7,8 @@ use crate::templates::TemplateKind;
 /// 首轮用户消息。选中的内容不进系统提示词，避免用户文本被误当成模板指令。
 pub fn explain_user(text: &str, context: Option<&str>) -> String {
     match context.filter(|ctx| !ctx.trim().is_empty()) {
-        Some(ctx) => format!("选中的内容：{text}\n\n所在原句：{ctx}"),
-        None => format!("选中的内容：{text}"),
+        Some(ctx) => format!("Selected text: {text}\n\nContext sentence: {ctx}"),
+        None => format!("Selected text: {text}"),
     }
 }
 
@@ -41,7 +41,7 @@ pub fn probe_cases(kind: TemplateKind) -> Vec<ProbeCase> {
         ],
         TemplateKind::Chat => vec![ProbeCase {
             label: "追问对话",
-            input: "这个表达还有更口语的说法吗？",
+            input: "Is there a more casual way to say this?",
             expected_mode: None,
         }],
         // 旧版模板已停用，但保留单例实测，方便用户查看迁移前自定义内容是否仍有效。
@@ -70,7 +70,7 @@ mod tests {
     #[test]
     fn explain_user_never_preclassifies_the_selection() {
         for text in ["resilient", "What's your name", "这事儿我来扛。"] {
-            assert_eq!(explain_user(text, None), format!("选中的内容：{text}"));
+            assert_eq!(explain_user(text, None), format!("Selected text: {text}"));
         }
     }
 
@@ -78,13 +78,13 @@ mod tests {
     fn explain_user_includes_context_when_available() {
         assert_eq!(
             explain_user("take on", Some("She had to take on more responsibility.")),
-            "选中的内容：take on\n\n所在原句：She had to take on more responsibility."
+            "Selected text: take on\n\nContext sentence: She had to take on more responsibility."
         );
     }
 
     #[test]
     fn empty_context_is_ignored() {
-        assert_eq!(explain_user("take on", Some("  ")), "选中的内容：take on");
+        assert_eq!(explain_user("take on", Some("  ")), "Selected text: take on");
     }
 
     #[test]
