@@ -12,6 +12,7 @@ import {
 } from "../lib/types";
 import { IconChevronDown, IconCopy, IconWarn } from "../ui/icons";
 import { CaptureSection } from "./CaptureSection";
+import { EudicSection } from "./EudicSection";
 import {
   ModelActionButtons,
   ModelStatusBanner,
@@ -40,6 +41,7 @@ const EMPTY: SettingsData = {
   speechRate: 1,
   shortcutEnabled: false,
   captureShortcut: DEFAULT_CAPTURE_SHORTCUT,
+  eudic: { token: "", wordbookId: "" },
 };
 
 const IDLE_ACTION: ModelActionStatus = { kind: "idle" };
@@ -110,6 +112,7 @@ export function Settings() {
     enabled: boolean;
     shortcut: string;
   } | null>(null);
+  const [savedEudic, setSavedEudic] = useState<SettingsData["eudic"] | null>(null);
 
   const settingsRef = useRef(settings);
   const modelCacheRef = useRef(modelCache);
@@ -146,6 +149,7 @@ export function Settings() {
         enabled: loaded.shortcutEnabled,
         shortcut: loaded.captureShortcut,
       });
+      setSavedEudic(loaded.eudic);
       setSaved(null);
       roleOperation.current.fast += 1;
       roleOperation.current.chat += 1;
@@ -296,6 +300,7 @@ export function Settings() {
           enabled: snapshot.shortcutEnabled,
           shortcut: snapshot.captureShortcut,
         });
+        setSavedEudic(snapshot.eudic);
       }
     } catch (e) {
       if (settingsRef.current === snapshot) {
@@ -571,6 +576,12 @@ export function Settings() {
           <PromptSection settings={settings} onPatch={patch} />
 
           <SpeechSection settings={settings} onPatch={patch} />
+
+          <EudicSection
+            eudic={settings.eudic}
+            savedEudic={savedEudic}
+            onPatch={patch}
+          />
 
           <section className="settings-card">
             <h2>存储</h2>

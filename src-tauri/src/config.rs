@@ -64,6 +64,16 @@ pub struct RoleBinding {
     pub model: String,
 }
 
+/// 欧路词典开放 API 配置。Token 与 API key 一样明文存于 0600 的 settings.json 中。
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EudicConfig {
+    #[serde(default)]
+    pub token: String,
+    #[serde(default)]
+    pub wordbook_id: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -113,6 +123,10 @@ pub struct Settings {
     /// 全局取词快捷键，默认 `CommandOrControl+Shift+E`（macOS 上即 ⌘⇧E）。
     #[serde(default = "default_capture_shortcut")]
     pub capture_shortcut: String,
+
+    /// 欧路词典生词本同步配置（可选）。
+    #[serde(default)]
+    pub eudic: EudicConfig,
 }
 
 fn default_port() -> u16 {
@@ -153,6 +167,7 @@ impl Default for Settings {
             speech_rate: default_speech_rate(),
             shortcut_enabled: false,
             capture_shortcut: default_capture_shortcut(),
+            eudic: EudicConfig::default(),
         }
     }
 }
@@ -266,6 +281,9 @@ fn sanitize(mut settings: Settings) -> Settings {
         settings.capture_shortcut = settings.capture_shortcut.trim().to_string();
     }
 
+    settings.eudic.token = settings.eudic.token.trim().to_string();
+    settings.eudic.wordbook_id = settings.eudic.wordbook_id.trim().to_string();
+
     let builtin_ids: Vec<&str> = TemplateKind::ALL
         .iter()
         .map(|k| templates::builtin_id(*k))
@@ -376,6 +394,7 @@ mod tests {
         assert_eq!(settings.providers[0].max_tokens_or(4000), 4000);
         assert!(!settings.shortcut_enabled);
         assert_eq!(settings.capture_shortcut, crate::capture::DEFAULT_SHORTCUT);
+        assert_eq!(settings.eudic, EudicConfig::default());
     }
 
     #[test]

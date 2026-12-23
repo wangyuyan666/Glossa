@@ -95,6 +95,7 @@ export function useLookup() {
   const [word, setWord] = useState<string | null>(null);
   const [context, setContext] = useState<string | null>(null);
   const [starred, setStarred] = useState(false);
+  const [eudicSynced, setEudicSynced] = useState(false);
   const [lookupCount, setLookupCount] = useState(0);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -137,17 +138,21 @@ export function useLookup() {
       setWord(text);
       setContext(ctx);
       setStarred(false);
+      setEudicSynced(false);
       setLookupCount(0);
       setPhase("explaining");
 
       const lookupId = crypto.randomUUID();
       lookupIdRef.current = lookupId;
 
-      // 查询刚开始时先读已有次数 + 1，让用户立刻看到「这是第几次查这个词」。
+      // 查询刚开始时同步该词的已有次数、收藏与欧路状态，同一词再次查词立刻继承标记。
       void api
-        .historyWordCount(text)
-        .then((prev) => {
-          if (lookupIdRef.current === lookupId) setLookupCount(prev + 1);
+        .historyWordStatus(text)
+        .then((status) => {
+          if (lookupIdRef.current !== lookupId) return;
+          setLookupCount(status.count + 1);
+          setStarred(status.starred);
+          setEudicSynced(status.eudicSynced);
         })
         .catch(() => {});
 
@@ -172,9 +177,12 @@ export function useLookup() {
             ]);
             setPhase("ready");
             void api
-              .historyWordCount(text)
-              .then((count) => {
-                if (lookupIdRef.current === lookupId) setLookupCount(count);
+              .historyWordStatus(text)
+              .then((status) => {
+                if (lookupIdRef.current !== lookupId) return;
+                setLookupCount(status.count);
+                setStarred(status.starred);
+                setEudicSynced(status.eudicSynced);
               })
               .catch(() => {});
           },
@@ -195,16 +203,20 @@ export function useLookup() {
     start(word, context);
   }, [word, context, start]);
 
-  /** 切换当前条目的生词本收藏状态。 */
+  /** 按词切换生词本收藏状态（同一单词的所有历史条目同步更新）。 */
   const toggleStar = useCallback(() => {
-    const id = lookupIdRef.current;
-    if (!id || phase !== "ready") return;
+    if (!word || phase !== "ready") return;
+    const targetWord = word;
     const next = !starred;
     setStarred(next);
-    void api.historySetStarred(id, next).catch(() => {
-      if (lookupIdRef.current === id) setStarred(!next);
+    void api.historySetStarred(targetWord, next).catch(() => {
+      if (word === targetWord) setStarred(!next);
     });
-  }, [phase, starred]);
+  }, [phase, starred, word]);
+
+  const markEudicSynced = useCallback(() => {
+    setEudicSynced(true);
+  }, []);
 
   /** 从历史里恢复一次查询，不重新请求 LLM。 */
   const restore = useCallback(
@@ -213,13 +225,17 @@ export function useLookup() {
       setWord(detail.text);
       setContext(detail.context);
       setStarred(detail.starred);
+      setEudicSynced(detail.eudicSynced);
       setLookupCount(0);
       lookupIdRef.current = detail.id;
 
       void api
-        .historyWordCount(detail.text)
-        .then((count) => {
-          if (lookupIdRef.current === detail.id) setLookupCount(count);
+        .historyWordStatus(detail.text)
+        .then((status) => {
+          if (lookupIdRef.current !== detail.id) return;
+          setLookupCount(status.count);
+          setStarred(status.starred);
+          setEudicSynced(status.eudicSynced);
         })
         .catch(() => {});
 
@@ -292,6 +308,7 @@ export function useLookup() {
     word,
     context,
     starred,
+    eudicSynced,
     lookupCount,
     phase,
     error,
@@ -303,6 +320,7 @@ export function useLookup() {
     start,
     retry,
     toggleStar,
+    markEudicSynced,
     restore,
     ask,
   };

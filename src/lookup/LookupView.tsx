@@ -1,9 +1,15 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import * as api from "../lib/api";
-import { IconRefresh, IconStar, IconStarFilled } from "../ui/icons";
+import {
+  IconBookPlus,
+  IconRefresh,
+  IconSpinner,
+  IconStar,
+  IconStarFilled,
+} from "../ui/icons";
 import {
   detectedMode,
   ExplanationCard,
@@ -22,6 +28,8 @@ const MODE_LABELS = {
 
 interface Props {
   lookup: ReturnType<typeof useLookup>;
+  /** 是否已在设置中配置欧路词典（Token + 生词本 ID 均非空）。 */
+  eudicConfigured?: boolean;
   /** 还没发起任何查询时显示的引导文案，两个窗口各说各的。 */
   idleHint: string;
 }
@@ -45,11 +53,18 @@ function splitHighlight(context: string, word: string): [string, string, string]
   ];
 }
 
-export function LookupView({ lookup, idleHint }: Props) {
+type EudicState =
+  | { kind: "idle" }
+  | { kind: "busy" }
+  | { kind: "done" }
+  | { kind: "error"; message: string };
+
+export function LookupView({ lookup, eudicConfigured = false, idleHint }: Props) {
   const {
     word,
     context,
     starred,
+    eudicSynced,
     lookupCount,
     phase,
     error,
@@ -60,8 +75,11 @@ export function LookupView({ lookup, idleHint }: Props) {
     answering,
     retry,
     toggleStar,
+    markEudicSynced,
   } = lookup;
   const bodyRef = useRef<HTMLDivElement>(null);
+  const [eudicState, setEudicState] = useState<EudicState>({ kind: "idle" });
+  const [translatedSynced, setTranslatedSynced] = useState(false);
 
   useEffect(() => {
     bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight });
@@ -72,6 +90,51 @@ export function LookupView({ lookup, idleHint }: Props) {
     phase === "explaining" && !hasRenderableExplanation(explanation);
   const displayMode = detectedMode(explanation);
   const highlighted = context && word ? splitHighlight(context, word) : null;
+
+  // 中译英模式下添加生成的英文表达，其他模式添加查询原文。
+  const eudicWord =
+    displayMode === "translate"
+      ? typeof explanation?.english === "string"
+        ? explanation.english.trim()
+        : ""
+      : (word ?? "").trim();
+
+  const isTranslateTarget =
+    displayMode === "translate" &&
+    Boolean(eudicWord) &&
+    eudicWord.toLowerCase() !== (word ?? "").trim().toLowerCase();
+
+  useEffect(() => {
+    setEudicState({ kind: "idle" });
+    setTranslatedSynced(false);
+    if (!isTranslateTarget) return;
+    let cancelled = false;
+    void api
+      .historyWordStatus(eudicWord)
+      .then((status) => {
+        if (!cancelled) setTranslatedSynced(status.eudicSynced);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [word, eudicWord, isTranslateTarget]);
+
+  const syncedToEudic =
+    eudicState.kind === "done" || (isTranslateTarget ? translatedSynced : eudicSynced);
+
+  const addToEudic = async () => {
+    if (!eudicWord || eudicState.kind === "busy") return;
+    setEudicState({ kind: "busy" });
+    try {
+      await api.eudicAddWord(eudicWord);
+      setEudicState({ kind: "done" });
+      if (isTranslateTarget) setTranslatedSynced(true);
+      else markEudicSynced();
+    } catch (e) {
+      setEudicState({ kind: "error", message: String(e) });
+    }
+  };
 
   return (
     <div className="lookup" ref={bodyRef}>
@@ -99,6 +162,30 @@ export function LookupView({ lookup, idleHint }: Props) {
               >
                 {starred ? <IconStarFilled /> : <IconStar />}
               </button>
+              {eudicConfigured && eudicWord && (
+                <button
+                  type="button"
+                  className={`speak${syncedToEudic ? " speak--ok" : ""}`}
+                  title={
+                    syncedToEudic
+                      ? "已添加到欧路词典生词本（点击可再次同步）"
+                      : "添加到欧路词典生词本"
+                  }
+                  aria-label={
+                    syncedToEudic
+                      ? "已添加到欧路词典生词本"
+                      : "添加到欧路词典生词本"
+                  }
+                  disabled={eudicState.kind === "busy"}
+                  onClick={() => void addToEudic()}
+                >
+                  {eudicState.kind === "busy" ? (
+                    <IconSpinner className="spin" />
+                  ) : (
+                    <IconBookPlus />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 className="speak"
@@ -121,6 +208,10 @@ export function LookupView({ lookup, idleHint }: Props) {
           {/* mode 或独有字段还没到时不显示，避免流式开头先闪成默认 word。 */}
           {displayMode && <span className="badge">{MODE_LABELS[displayMode]}</span>}
         </header>
+      )}
+
+      {eudicState.kind === "error" && (
+        <p className="lookup__eudic-error">{eudicState.message}</p>
       )}
 
       {phase !== "idle" && context && (

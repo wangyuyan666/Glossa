@@ -1,5 +1,6 @@
 mod capture;
 mod config;
+mod eudic;
 mod first_mouse;
 mod history;
 mod llm;
@@ -709,15 +710,40 @@ fn history_list(
 }
 
 #[tauri::command]
-fn history_set_starred(app: AppHandle, id: String, starred: bool) -> Result<(), String> {
-    history::set_starred(&history::state(&app), &id, starred).map_err(|e| e.to_string())?;
+fn history_set_starred(app: AppHandle, text: String, starred: bool) -> Result<(), String> {
+    history::set_starred(&history::state(&app), &text, starred).map_err(|e| e.to_string())?;
     let _ = app.emit(HISTORY_EVENT, ());
     Ok(())
 }
 
 #[tauri::command]
-fn history_word_count(app: AppHandle, text: String) -> Result<u32, String> {
-    history::word_count(&history::state(&app), &text).map_err(|e| e.to_string())
+fn history_word_status(app: AppHandle, text: String) -> Result<history::WordStatus, String> {
+    history::word_status(&history::state(&app), &text).map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------- 欧路词典命令
+
+/// 拉取欧路词典生词本列表。由设置页传入当前表单里的 token（和 test_provider / list_models 同约定）。
+#[tauri::command]
+async fn eudic_list_wordbooks(token: String) -> Result<Vec<eudic::EudicWordbook>, String> {
+    eudic::list_wordbooks(&token)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// 添加单词到已保存配置中的欧路词典生词本，成功后持久化标记。
+#[tauri::command]
+async fn eudic_add_word(app: AppHandle, word: String) -> Result<(), String> {
+    let settings = config::load(&app);
+    eudic::add_word(&settings.eudic.token, &settings.eudic.wordbook_id, &word)
+        .await
+        .map_err(|e| e.to_string())?;
+    if let Err(e) = history::set_eudic_synced(&history::state(&app), &word, true) {
+        eprintln!("[eudic] 写入欧路同步状态失败: {e}");
+    } else {
+        let _ = app.emit(HISTORY_EVENT, ());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -871,7 +897,9 @@ pub fn run() {
             history_list,
             history_get,
             history_set_starred,
-            history_word_count,
+            history_word_status,
+            eudic_list_wordbooks,
+            eudic_add_word,
             history_append_turn,
             history_delete,
             history_clear,

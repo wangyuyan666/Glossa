@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type {
   ChatMessage,
+  EudicWordbook,
   InstallOutcome,
   PromptTemplate,
   TemplateIssue,
@@ -13,6 +14,7 @@ import type {
   Provider,
   Settings,
   Voice,
+  WordStatus,
 } from "./types";
 
 export const getSettings = () => invoke<Settings>("get_settings");
@@ -62,11 +64,17 @@ export const historyList = (
 export const historyGet = (id: string) =>
   invoke<LookupDetail | null>("history_get", { id });
 
-export const historySetStarred = (id: string, starred: boolean) =>
-  invoke<void>("history_set_starred", { id, starred });
+export const historySetStarred = (text: string, starred: boolean) =>
+  invoke<void>("history_set_starred", { text, starred });
 
-export const historyWordCount = (text: string) =>
-  invoke<number>("history_word_count", { text });
+export const historyWordStatus = (text: string) =>
+  invoke<WordStatus>("history_word_status", { text });
+
+export const eudicListWordbooks = (token: string) =>
+  invoke<EudicWordbook[]>("eudic_list_wordbooks", { token });
+
+export const eudicAddWord = (word: string) =>
+  invoke<void>("eudic_add_word", { word });
 
 export const historyAppendTurn = (lookupId: string, role: string, content: string) =>
   invoke<void>("history_append_turn", { lookupId, role, content });

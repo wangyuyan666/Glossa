@@ -23,6 +23,17 @@ export interface RoleBinding {
   model: string;
 }
 
+export interface EudicConfig {
+  token: string;
+  wordbookId: string;
+}
+
+export interface EudicWordbook {
+  id: string;
+  name: string;
+  language: string;
+}
+
 export type TemplateKind =
   | "explain"
   | "chat"
@@ -99,6 +110,9 @@ export interface Settings {
   shortcutEnabled: boolean;
   /** 全局取词快捷键，如 CommandOrControl+Shift+E */
   captureShortcut: string;
+
+  /** 欧路词典生词本同步配置（可选） */
+  eudic: EudicConfig;
 }
 
 export const DEFAULT_CAPTURE_SHORTCUT = "CommandOrControl+Shift+E";
@@ -110,6 +124,7 @@ export interface LookupSummary {
   /** 释义里的 senseHere，解析不出来是空串 */
   sense: string;
   starred: boolean;
+  eudicSynced: boolean;
   createdAt: number;
 }
 
@@ -121,8 +136,15 @@ export interface LookupDetail {
   /** 释义的原始 JSON 字符串，仍走 parsePartialJson，和流式路径共用渲染 */
   explanation: string;
   starred: boolean;
+  eudicSynced: boolean;
   createdAt: number;
   turns: ChatMessage[];
+}
+
+export interface WordStatus {
+  count: number;
+  starred: boolean;
+  eudicSynced: boolean;
 }
 
 export interface InstallOutcome {

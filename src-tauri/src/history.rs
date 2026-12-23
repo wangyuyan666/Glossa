@@ -28,6 +28,7 @@ pub struct LookupSummary {
     /// 释义里的 senseHere，解析不出来就是空串。侧栏拿它当副标题。
     pub sense: String,
     pub starred: bool,
+    pub eudic_synced: bool,
     pub created_at: i64,
 }
 
@@ -41,8 +42,18 @@ pub struct LookupDetail {
     /// 释义的原始 JSON 字符串，前端仍用 parsePartialJson 解析，和流式路径共用一套渲染。
     pub explanation: String,
     pub starred: bool,
+    pub eudic_synced: bool,
     pub created_at: i64,
     pub turns: Vec<Turn>,
+}
+
+/// 按词维度的聚合状态：累计查询次数、是否已收藏、是否已同步到欧路词典。
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WordStatus {
+    pub count: u32,
+    pub starred: bool,
+    pub eudic_synced: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -95,6 +106,15 @@ fn migrate(conn: &Connection) -> Result<()> {
             content   TEXT NOT NULL
         );
 
+        -- 词维度的持久化状态（按 LOWER(TRIM(text)) 归一化）：
+        -- 同一个词查多次时，收藏与欧路同步状态在所有历史条目及后续查询中保持一致。
+        CREATE TABLE IF NOT EXISTS word_flags (
+            norm_text    TEXT PRIMARY KEY,
+            starred      INTEGER NOT NULL DEFAULT 0,
+            eudic_synced INTEGER NOT NULL DEFAULT 0,
+            updated_at   INTEGER NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS idx_lookups_created ON lookups(created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_turns_lookup ON turns(lookup_id, seq);
         "#,
@@ -103,6 +123,7 @@ fn migrate(conn: &Connection) -> Result<()> {
 
     drop_legacy_source_column(conn);
     ensure_starred_column(conn);
+    migrate_starred_to_word_flags(conn)?;
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_lookups_starred ON lookups(starred, created_at DESC);",
     )
@@ -115,6 +136,24 @@ fn ensure_starred_column(conn: &Connection) {
     let _ = conn.execute_batch(
         "ALTER TABLE lookups ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;",
     );
+}
+
+/// 把早期按条记录在 `lookups.starred` 的收藏无损迁移到词级 `word_flags`。
+fn migrate_starred_to_word_flags(conn: &Connection) -> Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO word_flags (norm_text, starred, eudic_synced, updated_at)
+         SELECT LOWER(TRIM(text)), 1, 0, MAX(created_at)
+           FROM lookups
+          WHERE starred = 1 AND TRIM(text) != ''
+          GROUP BY LOWER(TRIM(text))",
+        [],
+    )
+    .context("迁移已有收藏记录失败")?;
+    Ok(())
+}
+
+fn normalize_word(text: &str) -> String {
+    text.trim().to_lowercase()
 }
 
 /// `source` 列曾用来区分查询是从弹窗还是主窗口发起的。弹窗删掉后所有查询都落在主窗口，
@@ -213,25 +252,45 @@ pub fn list(
         .filter(|q| !q.is_empty())
         .map(|q| format!("%{q}%"));
 
-    let mut stmt = conn.prepare(
-        "SELECT id, text, explanation, starred, created_at
-           FROM lookups
-          WHERE (?1 IS NULL OR text LIKE ?1)
-            AND (?2 = 0 OR starred = 1)
-          ORDER BY created_at DESC
-          LIMIT ?3 OFFSET ?4",
-    )?;
+    // 生词本视图按词去重（每个已收藏词只取最新一条历史）；全部视图保留完整历史流水，
+    // 但同名条目的 starred / eudic_synced 统一来自 word_flags，保证图标状态同步。
+    let sql = if starred_only {
+        "SELECT l.id, l.text, l.explanation, COALESCE(wf.starred, 0), COALESCE(wf.eudic_synced, 0), l.created_at
+           FROM lookups l
+           INNER JOIN word_flags wf
+                   ON wf.norm_text = LOWER(TRIM(l.text)) AND wf.starred = 1
+          WHERE (?1 IS NULL OR l.text LIKE ?1)
+            AND l.rowid = (
+                SELECT l2.rowid
+                  FROM lookups l2
+                 WHERE LOWER(TRIM(l2.text)) = LOWER(TRIM(l.text))
+                 ORDER BY l2.created_at DESC, l2.rowid DESC
+                 LIMIT 1
+            )
+          ORDER BY l.created_at DESC
+          LIMIT ?2 OFFSET ?3"
+    } else {
+        "SELECT l.id, l.text, l.explanation, COALESCE(wf.starred, 0), COALESCE(wf.eudic_synced, 0), l.created_at
+           FROM lookups l
+           LEFT JOIN word_flags wf
+                  ON wf.norm_text = LOWER(TRIM(l.text))
+          WHERE (?1 IS NULL OR l.text LIKE ?1)
+          ORDER BY l.created_at DESC
+          LIMIT ?2 OFFSET ?3"
+    };
 
-    let starred_flag: i64 = if starred_only { 1 } else { 0 };
-    let rows = stmt.query_map(params![pattern, starred_flag, limit, offset], |row| {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map(params![pattern, limit, offset], |row| {
         let explanation: String = row.get(2)?;
         let starred: i64 = row.get(3)?;
+        let eudic_synced: i64 = row.get(4)?;
         Ok(LookupSummary {
             id: row.get(0)?,
             text: row.get(1)?,
             sense: extract_sense(&explanation),
             starred: starred != 0,
-            created_at: row.get(4)?,
+            eudic_synced: eudic_synced != 0,
+            created_at: row.get(5)?,
         })
     })?;
 
@@ -242,7 +301,12 @@ pub fn get(history: &History, id: &str) -> Result<Option<LookupDetail>> {
     let conn = history.conn()?;
 
     let mut stmt = conn.prepare(
-        "SELECT id, text, context, explanation, starred, created_at FROM lookups WHERE id = ?1",
+        "SELECT l.id, l.text, l.context, l.explanation,
+                COALESCE(wf.starred, 0), COALESCE(wf.eudic_synced, 0), l.created_at
+           FROM lookups l
+           LEFT JOIN word_flags wf
+                  ON wf.norm_text = LOWER(TRIM(l.text))
+          WHERE l.id = ?1",
     )?;
     let mut rows = stmt.query(params![id])?;
     let Some(row) = rows.next()? else {
@@ -250,13 +314,15 @@ pub fn get(history: &History, id: &str) -> Result<Option<LookupDetail>> {
     };
 
     let starred: i64 = row.get(4)?;
+    let eudic_synced: i64 = row.get(5)?;
     let detail = LookupDetail {
         id: row.get(0)?,
         text: row.get(1)?,
         context: row.get(2)?,
         explanation: row.get(3)?,
         starred: starred != 0,
-        created_at: row.get(5)?,
+        eudic_synced: eudic_synced != 0,
+        created_at: row.get(6)?,
         turns: Vec::new(),
     };
     drop(rows);
@@ -275,28 +341,63 @@ pub fn get(history: &History, id: &str) -> Result<Option<LookupDetail>> {
     Ok(Some(LookupDetail { turns, ..detail }))
 }
 
-/// 标记或取消收藏（加入/移出生词本）。
-pub fn set_starred(history: &History, id: &str, starred: bool) -> Result<()> {
+/// 按词标记或取消收藏（同一单词的所有历史记录同步生效）。
+pub fn set_starred(history: &History, text: &str, starred: bool) -> Result<()> {
+    let norm = normalize_word(text);
+    if norm.is_empty() {
+        return Ok(());
+    }
     let flag: i64 = if starred { 1 } else { 0 };
     history.conn()?.execute(
-        "UPDATE lookups SET starred = ?2 WHERE id = ?1",
-        params![id, flag],
+        "INSERT INTO word_flags (norm_text, starred, eudic_synced, updated_at)
+         VALUES (?1, ?2, 0, ?3)
+         ON CONFLICT(norm_text) DO UPDATE SET starred = excluded.starred, updated_at = excluded.updated_at",
+        params![norm, flag, now_ms()],
     )?;
     Ok(())
 }
 
-/// 统计某个词或表达在历史中一共被查过多少次（忽略首尾空白和英文大小写）。
-pub fn word_count(history: &History, text: &str) -> Result<u32> {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Ok(0);
+/// 按词记录已同步到欧路词典生词本。
+pub fn set_eudic_synced(history: &History, text: &str, synced: bool) -> Result<()> {
+    let norm = normalize_word(text);
+    if norm.is_empty() {
+        return Ok(());
     }
-    let count: i64 = history.conn()?.query_row(
-        "SELECT COUNT(*) FROM lookups WHERE LOWER(TRIM(text)) = LOWER(?1)",
-        params![trimmed],
+    let flag: i64 = if synced { 1 } else { 0 };
+    history.conn()?.execute(
+        "INSERT INTO word_flags (norm_text, starred, eudic_synced, updated_at)
+         VALUES (?1, 0, ?2, ?3)
+         ON CONFLICT(norm_text) DO UPDATE SET eudic_synced = excluded.eudic_synced, updated_at = excluded.updated_at",
+        params![norm, flag, now_ms()],
+    )?;
+    Ok(())
+}
+
+/// 查询某个词的累计查询次数、收藏状态与欧路同步状态。
+pub fn word_status(history: &History, text: &str) -> Result<WordStatus> {
+    let norm = normalize_word(text);
+    if norm.is_empty() {
+        return Ok(WordStatus::default());
+    }
+    let conn = history.conn()?;
+    let count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM lookups WHERE LOWER(TRIM(text)) = ?1",
+        params![norm],
         |row| row.get(0),
     )?;
-    Ok(u32::try_from(count).unwrap_or(u32::MAX))
+    let (starred, eudic_synced): (i64, i64) = conn
+        .query_row(
+            "SELECT starred, eudic_synced FROM word_flags WHERE norm_text = ?1",
+            params![norm],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap_or((0, 0));
+
+    Ok(WordStatus {
+        count: u32::try_from(count).unwrap_or(u32::MAX),
+        starred: starred != 0,
+        eudic_synced: eudic_synced != 0,
+    })
 }
 
 pub fn delete(history: &History, id: &str) -> Result<()> {
@@ -497,30 +598,45 @@ mod tests {
     fn stars_and_filters_vocab_entries() {
         let h = memory_history();
         seed(&h, "a", "take on", "承担");
-        seed(&h, "b", "resilient", "有韧性的");
+        seed(&h, "b1", "Colombian", "哥伦比亚的");
+        seed(&h, "b2", "colombian", "哥伦比亚人");
 
-        set_starred(&h, "b", true).unwrap();
-        assert!(get(&h, "b").unwrap().unwrap().starred);
+        // 按词收藏：同名所有历史条目同步带星标，且生词本按词去重只显示一条。
+        set_starred(&h, "Colombian", true).unwrap();
+        assert!(get(&h, "b1").unwrap().unwrap().starred);
+        assert!(get(&h, "b2").unwrap().unwrap().starred);
+
+        let all = list(&h, 10, 0, None, false).unwrap();
+        let starred_in_all: Vec<_> = all.iter().filter(|i| i.starred).collect();
+        assert_eq!(starred_in_all.len(), 2);
 
         let vocab = list(&h, 10, 0, None, true).unwrap();
         assert_eq!(vocab.len(), 1);
-        assert_eq!(vocab[0].id, "b");
+        assert_eq!(vocab[0].text.to_lowercase(), "colombian");
         assert!(vocab[0].starred);
 
-        set_starred(&h, "b", false).unwrap();
+        set_starred(&h, "colombian", false).unwrap();
         assert!(list(&h, 10, 0, None, true).unwrap().is_empty());
     }
 
     #[test]
-    fn counts_lookups_case_insensitively() {
+    fn persists_eudic_synced_and_counts_case_insensitively() {
         let h = memory_history();
         seed(&h, "1", "Resilient", "有韧性的");
         seed(&h, "2", "resilient ", "有韧性的");
         seed(&h, "3", "take on", "承担");
 
-        assert_eq!(word_count(&h, "resilient").unwrap(), 2);
-        assert_eq!(word_count(&h, "TAKE ON").unwrap(), 1);
-        assert_eq!(word_count(&h, "unknown").unwrap(), 0);
+        set_eudic_synced(&h, "resilient", true).unwrap();
+
+        let status = word_status(&h, "Resilient").unwrap();
+        assert_eq!(status.count, 2);
+        assert!(!status.starred);
+        assert!(status.eudic_synced);
+        assert!(get(&h, "1").unwrap().unwrap().eudic_synced);
+        assert!(get(&h, "2").unwrap().unwrap().eudic_synced);
+
+        assert_eq!(word_status(&h, "TAKE ON").unwrap().count, 1);
+        assert_eq!(word_status(&h, "unknown").unwrap().count, 0);
     }
 
     #[test]

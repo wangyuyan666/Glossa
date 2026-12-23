@@ -220,3 +220,12 @@ export function IconStarFilled({ className }: Props) {
     </svg>
   );
 }
+
+/** 加入外部词典生词本（欧路词典） */
+export const IconBookPlus = svg(
+  <>
+    <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
+    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
+    <path d="M12 7v6M9 10h6" />
+  </>,
+);

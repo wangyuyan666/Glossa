@@ -22,6 +22,7 @@ export function Main() {
   const [input, setInput] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [configured, setConfigured] = useState(true);
+  const [eudicConfigured, setEudicConfigured] = useState(false);
   const queryInputRef = useRef<HTMLInputElement>(null);
 
   // 收起状态只是窗口布局偏好，没必要走后端 settings，放 localStorage 就够。
@@ -77,6 +78,9 @@ export function Main() {
     const apply = () => {
       void api.getSettings().then((s) => {
         setConfigured(s.fast !== null);
+        setEudicConfigured(
+          Boolean(s.eudic?.token?.trim() && s.eudic?.wordbookId?.trim()),
+        );
         speech.configure({ voice: s.voice, rate: s.speechRate });
       });
       // 嗓子列表用来兜「配置里那个嗓子已经被卸载了」，见 speech.speak。
@@ -202,6 +206,7 @@ export function Main() {
         <div className="surface workspace__result">
           <LookupView
             lookup={lookup}
+            eudicConfigured={eudicConfigured}
             idleHint="在上方输入要查的词或句子，或在其他 app 里划词后按取词快捷键 / 用 PopClip 触发。"
           />
         </div>

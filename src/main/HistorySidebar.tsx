@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import * as api from "../lib/api";
 import type { LookupSummary } from "../lib/types";
 import {
+  IconBookPlus,
   IconClose,
   IconSearch,
   IconSidebar,
@@ -203,6 +204,9 @@ export function HistorySidebar({
                   >
                     <span className="entry__head">
                       <span className="entry__word">{item.text}</span>
+                      {item.eudicSynced && (
+                        <IconBookPlus className="entry__eudic" />
+                      )}
                       {item.starred && !starredOnly && (
                         <IconStarFilled className="entry__star" />
                       )}
