@@ -99,10 +99,8 @@ export function PromptSection({ settings, onPatch }: Props) {
         const active = settings[activeField(kind)] as string | null;
         const options = all.filter((t) => t.kind === kind);
         return (
-          <div key={kind} className="role">
-            <div className="role__label">
-              <strong>{TEMPLATE_KIND_LABELS[kind]}</strong>
-            </div>
+          <label key={kind} className="inline">
+            {TEMPLATE_KIND_LABELS[kind]}
             <span className="select-field">
               <select
                 value={active ?? ""}
@@ -119,7 +117,7 @@ export function PromptSection({ settings, onPatch }: Props) {
               </select>
               <IconChevronDown className="select-field__arrow" />
             </span>
-          </div>
+          </label>
         );
       })}
 

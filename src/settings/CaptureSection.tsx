@@ -174,79 +174,89 @@ export function CaptureSection({
   };
 
   return (
-    <section className="settings-card">
-      <h2>取词</h2>
-      <p className="muted">
-        快捷键取词可在任意 app 里选中内容后直接查词，并尽可能带出所在原句作为上下文；
-        PopClip 扩展可作为无权限时的备选方案。
-      </p>
+    <>
+      <section className="settings-card">
+        <h2>全局快捷键取词</h2>
+        <p className="muted">
+          在任意 app 里选中内容后按快捷键查词，并尽可能带出所在原句作为上下文；看完按 Esc 切回原应用。
+        </p>
 
-      <label className="settings-capture-toggle">
-        <input
-          type="checkbox"
-          checked={shortcutEnabled}
-          onChange={(e) => void toggleShortcut(e.target.checked)}
-        />
-        <span>启用全局快捷键取词（打开时申请辅助功能权限，保存后生效）</span>
-      </label>
+        <label className="settings-capture-toggle">
+          <input
+            type="checkbox"
+            checked={shortcutEnabled}
+            onChange={(e) => void toggleShortcut(e.target.checked)}
+          />
+          <span>启用全局快捷键取词（打开时申请辅助功能权限）</span>
+        </label>
 
-      {shortcutEnabled && (
-        <div className="settings-capture-box">
-          <div className="settings-capture-row">
-            <span className="settings-capture-label">取词快捷键</span>
-            <button
-              type="button"
-              className={`settings-shortcut-btn${recording ? " is-recording" : ""}`}
-              onClick={() => setRecording((v) => !v)}
-            >
-              {recording ? "请按下组合键（Esc 取消）" : formatShortcut(captureShortcut)}
-            </button>
-            {captureShortcut !== DEFAULT_CAPTURE_SHORTCUT && (
+        {shortcutEnabled && (
+          <div className="settings-capture-box">
+            <div className="settings-capture-row">
+              <span className="settings-capture-label">取词快捷键</span>
               <button
                 type="button"
-                onClick={() => {
-                  setRecording(false);
-                  onPatch({ captureShortcut: DEFAULT_CAPTURE_SHORTCUT });
-                }}
+                className={`settings-shortcut-btn${recording ? " is-recording" : ""}`}
+                onClick={() => setRecording((v) => !v)}
               >
-                恢复默认
+                {recording ? "请按下组合键（Esc 取消）" : formatShortcut(captureShortcut)}
               </button>
-            )}
-          </div>
-
-          <div className="settings-capture-row">
-            <span className="settings-capture-label">辅助功能权限</span>
-            {trusted ? (
-              <span className="status status--ok">已授权</span>
-            ) : (
-              <>
-                <span className="status status--fail">未授权（无法读取其他应用选区）</span>
+              {captureShortcut !== DEFAULT_CAPTURE_SHORTCUT && (
                 <button
                   type="button"
-                  onClick={() => void api.openAccessibilitySettings()}
+                  onClick={() => {
+                    setRecording(false);
+                    onPatch({ captureShortcut: DEFAULT_CAPTURE_SHORTCUT });
+                  }}
                 >
-                  打开系统设置
+                  恢复默认
                 </button>
-              </>
+              )}
+            </div>
+
+            <div className="settings-capture-row">
+              <span className="settings-capture-label">辅助功能权限</span>
+              {trusted ? (
+                <span className="status status--ok">已授权</span>
+              ) : (
+                <>
+                  <span className="status status--fail">未授权（无法读取其他应用选区）</span>
+                  <button
+                    type="button"
+                    onClick={() => void api.openAccessibilitySettings()}
+                  >
+                    打开系统设置
+                  </button>
+                </>
+              )}
+            </div>
+
+            {shortcutDirty && (
+              <p className="status status--fail">
+                快捷键设置尚未保存，请点底部「保存」后生效。
+              </p>
             )}
+
+            {hotkeyErr && <p className="status status--fail">{hotkeyErr}</p>}
           </div>
+        )}
+      </section>
 
-          {shortcutDirty && (
-            <p className="status status--fail">
-              快捷键设置尚未保存，请点底部「保存」后生效。
-            </p>
-          )}
-
-          {hotkeyErr && <p className="status status--fail">{hotkeyErr}</p>}
-        </div>
-      )}
-
-      <div className="settings-capture-divider" />
-
-      <div className="settings-capture-popclip">
+      <section className="settings-card">
+        <h2>PopClip 扩展（备选）</h2>
         <p className="muted">
-          PopClip 扩展：选中英文后点击 PopClip 条上的 Glossa 图标查询（拿不到上下文）。
+          无需辅助功能权限，选中英文后点 PopClip 条上的 Glossa 图标查询（拿不到上下文）。
         </p>
+
+        <label className="inline">
+          本地监听端口
+          <input
+            type="number"
+            value={port}
+            onChange={(e) => onPatch({ port: Number(e.target.value) || 8765 })}
+          />
+        </label>
+        <p className="muted">改端口后需重启 Glossa，并重新安装一次 PopClip 扩展。</p>
 
         {portDirty && (
           <p className="status status--fail">
@@ -271,7 +281,7 @@ export function CaptureSection({
         {status.kind !== "idle" && (
           <p className={`status status--${status.kind}`}>{status.message}</p>
         )}
-      </div>
-    </section>
+      </section>
+    </>
   );
 }

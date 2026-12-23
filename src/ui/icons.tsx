@@ -229,3 +229,27 @@ export const IconBookPlus = svg(
     <path d="M12 7v6M9 10h6" />
   </>,
 );
+
+/** 设置导航：快捷键 / 取词 */
+export const IconKeyboard = svg(
+  <>
+    <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
+    <path d="M6.5 9.5h.01M10 9.5h.01M13.5 9.5h.01M17 9.5h.01M7.5 14h9" />
+  </>,
+);
+
+/** 设置导航：模型与服务 */
+export const IconSparkles = svg(
+  <>
+    <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+    <path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z" />
+  </>,
+);
+
+/** 设置导航：提示词文档 */
+export const IconPrompt = svg(
+  <>
+    <path d="M6 3.5h8.5L19 8v12.5a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 20.5V5A1.5 1.5 0 016 3.5z" />
+    <path d="M14 3.5V8h5M8.5 12h7M8.5 16h5" />
+  </>,
+);
