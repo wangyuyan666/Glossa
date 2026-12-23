@@ -673,12 +673,25 @@ export function Settings() {
                     <h2>语言</h2>
                     <label className="inline">
                       解释语言
-                      <input
-                        value={settings.nativeLanguage}
-                        onChange={(e) => patch({ nativeLanguage: e.target.value })}
-                      />
+                      <span className="select-field">
+                        <select
+                          value={settings.nativeLanguage || "中文"}
+                          onChange={(e) => patch({ nativeLanguage: e.target.value })}
+                        >
+                          <option value="中文">中文</option>
+                          <option value="英文">英文</option>
+                          {settings.nativeLanguage &&
+                            settings.nativeLanguage !== "中文" &&
+                            settings.nativeLanguage !== "英文" && (
+                              <option value={settings.nativeLanguage}>
+                                {settings.nativeLanguage}
+                              </option>
+                            )}
+                        </select>
+                        <IconChevronDown className="select-field__arrow" />
+                      </span>
                     </label>
-                    <p className="muted">决定模型用哪种母语为你解释单词和句子。</p>
+                    <p className="muted">决定模型用哪种语言为你解释单词和句子。</p>
                   </section>
 
                   <BackupSection onRestored={load} />
