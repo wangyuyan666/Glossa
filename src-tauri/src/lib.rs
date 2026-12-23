@@ -696,8 +696,28 @@ fn history_list(
     limit: u32,
     offset: u32,
     query: Option<String>,
+    starred_only: Option<bool>,
 ) -> Result<Vec<history::LookupSummary>, String> {
-    history::list(&history::state(&app), limit, offset, query.as_deref()).map_err(|e| e.to_string())
+    history::list(
+        &history::state(&app),
+        limit,
+        offset,
+        query.as_deref(),
+        starred_only.unwrap_or(false),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn history_set_starred(app: AppHandle, id: String, starred: bool) -> Result<(), String> {
+    history::set_starred(&history::state(&app), &id, starred).map_err(|e| e.to_string())?;
+    let _ = app.emit(HISTORY_EVENT, ());
+    Ok(())
+}
+
+#[tauri::command]
+fn history_word_count(app: AppHandle, text: String) -> Result<u32, String> {
+    history::word_count(&history::state(&app), &text).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -850,6 +870,8 @@ pub fn run() {
             probe_template,
             history_list,
             history_get,
+            history_set_starred,
+            history_word_count,
             history_append_turn,
             history_delete,
             history_clear,

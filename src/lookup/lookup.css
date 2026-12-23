@@ -58,6 +58,15 @@
   color: var(--accent);
 }
 
+.speak--star {
+  color: var(--warn);
+}
+
+.badge--count {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
 /* 标题是 21px、可能折行，所以按顶对齐后手动往下压一点，对上第一行的中线 */
 .result__head .speak {
   margin-top: 3px;

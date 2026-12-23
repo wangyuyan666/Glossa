@@ -3,13 +3,21 @@ import { listen } from "@tauri-apps/api/event";
 
 import * as api from "../lib/api";
 import type { LookupSummary } from "../lib/types";
-import { IconClose, IconSearch, IconSidebar, IconTrash } from "../ui/icons";
+import {
+  IconClose,
+  IconSearch,
+  IconSidebar,
+  IconStarFilled,
+  IconTrash,
+} from "../ui/icons";
 
 interface Props {
   items: LookupSummary[];
   activeId: string | null;
   query: string;
+  starredOnly: boolean;
   onQueryChange: (query: string) => void;
+  onStarredOnlyChange: (starredOnly: boolean) => void;
   onPick: (id: string) => void;
   onDelete: (id: string) => void;
   onClear: () => void;
@@ -80,7 +88,9 @@ export function HistorySidebar({
   items,
   activeId,
   query,
+  starredOnly,
   onQueryChange,
+  onStarredOnlyChange,
   onPick,
   onDelete,
   onClear,
@@ -144,9 +154,37 @@ export function HistorySidebar({
         </div>
       </div>
 
+      <div className="sidebar__tabs" role="tablist" aria-label="记录筛选">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!starredOnly}
+          className={`sidebar__tab${!starredOnly ? " is-active" : ""}`}
+          onClick={() => onStarredOnlyChange(false)}
+        >
+          全部
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={starredOnly}
+          className={`sidebar__tab${starredOnly ? " is-active" : ""}`}
+          onClick={() => onStarredOnlyChange(true)}
+        >
+          <IconStarFilled className="sidebar__tab-icon" />
+          生词本
+        </button>
+      </div>
+
       <div className="sidebar__list">
         {items.length === 0 && (
-          <p className="sidebar__empty">{query ? "没有匹配的记录" : "还没有查询记录"}</p>
+          <p className="sidebar__empty">
+            {query
+              ? "没有匹配的记录"
+              : starredOnly
+                ? "还没有收藏生词"
+                : "还没有查询记录"}
+          </p>
         )}
 
         {groupByDay(items).map((group) => (
@@ -163,7 +201,12 @@ export function HistorySidebar({
                     className="entry__main"
                     onClick={() => onPick(item.id)}
                   >
-                    <span className="entry__word">{item.text}</span>
+                    <span className="entry__head">
+                      <span className="entry__word">{item.text}</span>
+                      {item.starred && !starredOnly && (
+                        <IconStarFilled className="entry__star" />
+                      )}
+                    </span>
                     <span className="entry__row">
                       <span className="entry__sense">{item.sense}</span>
                       <span className="entry__meta">{relativeTime(item.createdAt)}</span>
@@ -220,13 +263,14 @@ export function HistorySidebar({
 export function useHistory() {
   const [items, setItems] = useState<LookupSummary[]>([]);
   const [query, setQuery] = useState("");
+  const [starredOnly, setStarredOnly] = useState(false);
 
   const reload = useCallback(() => {
     void api
-      .historyList(200, 0, query.trim() || null)
+      .historyList(200, 0, query.trim() || null, starredOnly)
       .then(setItems)
       .catch(() => setItems([]));
-  }, [query]);
+  }, [query, starredOnly]);
 
   // 输入防抖，避免每敲一个字符打一次库。
   useEffect(() => {
@@ -243,5 +287,5 @@ export function useHistory() {
     };
   }, [reload]);
 
-  return { items, query, setQuery, reload };
+  return { items, query, setQuery, starredOnly, setStarredOnly, reload };
 }

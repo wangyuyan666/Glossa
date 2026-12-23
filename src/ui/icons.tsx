@@ -199,3 +199,24 @@ export const IconSpinner = svg(
     <path d="M12 21a9 9 0 01-9-9" opacity=".35" />
   </>,
 );
+
+export const IconStar = svg(
+  <path d="M12 3.5l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17.3l-5.38 2.85 1.03-6L3.3 9.9l6-.9L12 3.5z" />,
+);
+
+export function IconStarFilled({ className }: Props) {
+  return (
+    <svg
+      className={className ? `icon ${className}` : "icon"}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3.5l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17.3l-5.38 2.85 1.03-6L3.3 9.9l6-.9L12 3.5z" />
+    </svg>
+  );
+}

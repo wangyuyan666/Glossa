@@ -27,6 +27,7 @@ pub struct LookupSummary {
     pub text: String,
     /// 释义里的 senseHere，解析不出来就是空串。侧栏拿它当副标题。
     pub sense: String,
+    pub starred: bool,
     pub created_at: i64,
 }
 
@@ -39,6 +40,7 @@ pub struct LookupDetail {
     pub context: Option<String>,
     /// 释义的原始 JSON 字符串，前端仍用 parsePartialJson 解析，和流式路径共用一套渲染。
     pub explanation: String,
+    pub starred: bool,
     pub created_at: i64,
     pub turns: Vec<Turn>,
 }
@@ -81,6 +83,7 @@ fn migrate(conn: &Connection) -> Result<()> {
             text        TEXT NOT NULL,
             context     TEXT,
             explanation TEXT NOT NULL,
+            starred     INTEGER NOT NULL DEFAULT 0,
             created_at  INTEGER NOT NULL
         );
 
@@ -99,7 +102,19 @@ fn migrate(conn: &Connection) -> Result<()> {
     .context("建表失败")?;
 
     drop_legacy_source_column(conn);
+    ensure_starred_column(conn);
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_lookups_starred ON lookups(starred, created_at DESC);",
+    )
+    .context("创建生词索引失败")?;
     Ok(())
+}
+
+/// 老库没有 `starred` 列时补上；新库已经存在则忽略重复列错误。
+fn ensure_starred_column(conn: &Connection) {
+    let _ = conn.execute_batch(
+        "ALTER TABLE lookups ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;",
+    );
 }
 
 /// `source` 列曾用来区分查询是从弹窗还是主窗口发起的。弹窗删掉后所有查询都落在主窗口，
@@ -188,6 +203,7 @@ pub fn list(
     limit: u32,
     offset: u32,
     query: Option<&str>,
+    starred_only: bool,
 ) -> Result<Vec<LookupSummary>> {
     let conn = history.conn()?;
     // LIKE 的通配符在参数里拼，避免把用户输入直接塞进 SQL 文本。
@@ -198,20 +214,24 @@ pub fn list(
         .map(|q| format!("%{q}%"));
 
     let mut stmt = conn.prepare(
-        "SELECT id, text, explanation, created_at
+        "SELECT id, text, explanation, starred, created_at
            FROM lookups
           WHERE (?1 IS NULL OR text LIKE ?1)
+            AND (?2 = 0 OR starred = 1)
           ORDER BY created_at DESC
-          LIMIT ?2 OFFSET ?3",
+          LIMIT ?3 OFFSET ?4",
     )?;
 
-    let rows = stmt.query_map(params![pattern, limit, offset], |row| {
+    let starred_flag: i64 = if starred_only { 1 } else { 0 };
+    let rows = stmt.query_map(params![pattern, starred_flag, limit, offset], |row| {
         let explanation: String = row.get(2)?;
+        let starred: i64 = row.get(3)?;
         Ok(LookupSummary {
             id: row.get(0)?,
             text: row.get(1)?,
             sense: extract_sense(&explanation),
-            created_at: row.get(3)?,
+            starred: starred != 0,
+            created_at: row.get(4)?,
         })
     })?;
 
@@ -221,19 +241,22 @@ pub fn list(
 pub fn get(history: &History, id: &str) -> Result<Option<LookupDetail>> {
     let conn = history.conn()?;
 
-    let mut stmt = conn
-        .prepare("SELECT id, text, context, explanation, created_at FROM lookups WHERE id = ?1")?;
+    let mut stmt = conn.prepare(
+        "SELECT id, text, context, explanation, starred, created_at FROM lookups WHERE id = ?1",
+    )?;
     let mut rows = stmt.query(params![id])?;
     let Some(row) = rows.next()? else {
         return Ok(None);
     };
 
+    let starred: i64 = row.get(4)?;
     let detail = LookupDetail {
         id: row.get(0)?,
         text: row.get(1)?,
         context: row.get(2)?,
         explanation: row.get(3)?,
-        created_at: row.get(4)?,
+        starred: starred != 0,
+        created_at: row.get(5)?,
         turns: Vec::new(),
     };
     drop(rows);
@@ -250,6 +273,30 @@ pub fn get(history: &History, id: &str) -> Result<Option<LookupDetail>> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     Ok(Some(LookupDetail { turns, ..detail }))
+}
+
+/// 标记或取消收藏（加入/移出生词本）。
+pub fn set_starred(history: &History, id: &str, starred: bool) -> Result<()> {
+    let flag: i64 = if starred { 1 } else { 0 };
+    history.conn()?.execute(
+        "UPDATE lookups SET starred = ?2 WHERE id = ?1",
+        params![id, flag],
+    )?;
+    Ok(())
+}
+
+/// 统计某个词或表达在历史中一共被查过多少次（忽略首尾空白和英文大小写）。
+pub fn word_count(history: &History, text: &str) -> Result<u32> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Ok(0);
+    }
+    let count: i64 = history.conn()?.query_row(
+        "SELECT COUNT(*) FROM lookups WHERE LOWER(TRIM(text)) = LOWER(?1)",
+        params![trimmed],
+        |row| row.get(0),
+    )?;
+    Ok(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
 pub fn delete(history: &History, id: &str) -> Result<()> {
@@ -290,7 +337,7 @@ mod tests {
         seed(&h, "a", "take on", "承担");
         seed(&h, "b", "resilient", "有韧性的");
 
-        let items = list(&h, 10, 0, None).unwrap();
+        let items = list(&h, 10, 0, None, false).unwrap();
         assert_eq!(items.len(), 2);
         // created_at 同毫秒时靠插入顺序无法保证，只断言两条都在。
         assert!(items.iter().any(|i| i.text == "take on"));
@@ -301,7 +348,7 @@ mod tests {
     fn pulls_sense_out_of_the_explanation_json() {
         let h = memory_history();
         seed(&h, "a", "take on", "承担、接下");
-        assert_eq!(list(&h, 10, 0, None).unwrap()[0].sense, "承担、接下");
+        assert_eq!(list(&h, 10, 0, None, false).unwrap()[0].sense, "承担、接下");
     }
 
     #[test]
@@ -309,7 +356,7 @@ mod tests {
         let h = memory_history();
         // 模型输出被截断的情况，副标题取不到，但历史本身必须存得进去。
         save_lookup(&h, "a", "take on", None, "{\"word\":\"take").unwrap();
-        let items = list(&h, 10, 0, None).unwrap();
+        let items = list(&h, 10, 0, None, false).unwrap();
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].sense, "");
     }
@@ -325,7 +372,7 @@ mod tests {
             "```json\n{\"senseHere\":\"承担\"}\n```",
         )
         .unwrap();
-        assert_eq!(list(&h, 10, 0, None).unwrap()[0].sense, "承担");
+        assert_eq!(list(&h, 10, 0, None, false).unwrap()[0].sense, "承担");
     }
 
     #[test]
@@ -334,11 +381,11 @@ mod tests {
         seed(&h, "a", "take on", "承担");
         seed(&h, "b", "resilient", "有韧性的");
 
-        assert_eq!(list(&h, 10, 0, Some("resil")).unwrap().len(), 1);
+        assert_eq!(list(&h, 10, 0, Some("resil"), false).unwrap().len(), 1);
         // 敲第一个字母就该筛，这是搜索框的正常预期。
-        assert_eq!(list(&h, 10, 0, Some("r")).unwrap().len(), 1);
+        assert_eq!(list(&h, 10, 0, Some("r"), false).unwrap().len(), 1);
         // 中间匹配也算，不只是前缀。
-        assert_eq!(list(&h, 10, 0, Some("ke o")).unwrap().len(), 1);
+        assert_eq!(list(&h, 10, 0, Some("ke o"), false).unwrap().len(), 1);
     }
 
     #[test]
@@ -348,9 +395,9 @@ mod tests {
         seed(&h, "b", "resilient", "有韧性的");
 
         // 清空搜索框后必须回到完整列表，不能变成空。
-        assert_eq!(list(&h, 10, 0, Some("  ")).unwrap().len(), 2);
-        assert_eq!(list(&h, 10, 0, Some("")).unwrap().len(), 2);
-        assert_eq!(list(&h, 10, 0, None).unwrap().len(), 2);
+        assert_eq!(list(&h, 10, 0, Some("  "), false).unwrap().len(), 2);
+        assert_eq!(list(&h, 10, 0, Some(""), false).unwrap().len(), 2);
+        assert_eq!(list(&h, 10, 0, None, false).unwrap().len(), 2);
     }
 
     #[test]
@@ -400,7 +447,7 @@ mod tests {
             r#"{"translation":"我明白了。","structure":"..."}"#,
         )
         .unwrap();
-        assert_eq!(list(&h, 10, 0, None).unwrap()[0].sense, "我明白了。");
+        assert_eq!(list(&h, 10, 0, None, false).unwrap()[0].sense, "我明白了。");
     }
 
     #[test]
@@ -414,7 +461,7 @@ mod tests {
             r#"{"mode":"translate","english":"I've got this.","senseHere":"错误摘要"}"#,
         )
         .unwrap();
-        assert_eq!(list(&h, 10, 0, None).unwrap()[0].sense, "I've got this.");
+        assert_eq!(list(&h, 10, 0, None, false).unwrap()[0].sense, "I've got this.");
     }
 
     #[test]
@@ -439,9 +486,41 @@ mod tests {
         migrate(&conn).unwrap();
         let h = History(Mutex::new(conn));
 
-        // 老数据还在，新数据也写得进去。
+        // 老数据还在，新数据也写得进去，且默认未收藏。
         save_lookup(&h, "new", "resilient", None, "{}").unwrap();
-        assert_eq!(list(&h, 10, 0, None).unwrap().len(), 2);
+        let items = list(&h, 10, 0, None, false).unwrap();
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().all(|i| !i.starred));
+    }
+
+    #[test]
+    fn stars_and_filters_vocab_entries() {
+        let h = memory_history();
+        seed(&h, "a", "take on", "承担");
+        seed(&h, "b", "resilient", "有韧性的");
+
+        set_starred(&h, "b", true).unwrap();
+        assert!(get(&h, "b").unwrap().unwrap().starred);
+
+        let vocab = list(&h, 10, 0, None, true).unwrap();
+        assert_eq!(vocab.len(), 1);
+        assert_eq!(vocab[0].id, "b");
+        assert!(vocab[0].starred);
+
+        set_starred(&h, "b", false).unwrap();
+        assert!(list(&h, 10, 0, None, true).unwrap().is_empty());
+    }
+
+    #[test]
+    fn counts_lookups_case_insensitively() {
+        let h = memory_history();
+        seed(&h, "1", "Resilient", "有韧性的");
+        seed(&h, "2", "resilient ", "有韧性的");
+        seed(&h, "3", "take on", "承担");
+
+        assert_eq!(word_count(&h, "resilient").unwrap(), 2);
+        assert_eq!(word_count(&h, "TAKE ON").unwrap(), 1);
+        assert_eq!(word_count(&h, "unknown").unwrap(), 0);
     }
 
     #[test]
@@ -451,6 +530,6 @@ mod tests {
         append_turn(&h, "a", "user", "问题").unwrap();
 
         clear(&h).unwrap();
-        assert!(list(&h, 10, 0, None).unwrap().is_empty());
+        assert!(list(&h, 10, 0, None, false).unwrap().is_empty());
     }
 }

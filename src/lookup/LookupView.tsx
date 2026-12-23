@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import * as api from "../lib/api";
-import { IconRefresh } from "../ui/icons";
+import { IconRefresh, IconStar, IconStarFilled } from "../ui/icons";
 import {
   detectedMode,
   ExplanationCard,
@@ -46,8 +46,21 @@ function splitHighlight(context: string, word: string): [string, string, string]
 }
 
 export function LookupView({ lookup, idleHint }: Props) {
-  const { word, context, phase, error, raw, explanation, reasoning, turns, answering, retry } =
-    lookup;
+  const {
+    word,
+    context,
+    starred,
+    lookupCount,
+    phase,
+    error,
+    raw,
+    explanation,
+    reasoning,
+    turns,
+    answering,
+    retry,
+    toggleStar,
+  } = lookup;
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -75,15 +88,35 @@ export function LookupView({ lookup, idleHint }: Props) {
             <SpeakButton text={word} label="朗读原文" />
           )}
           {phase === "ready" && (
-            <button
-              type="button"
-              className="speak"
-              title="重新生成"
-              aria-label="重新生成"
-              onClick={retry}
+            <>
+              <button
+                type="button"
+                className={`speak${starred ? " speak--star" : ""}`}
+                title={starred ? "移出生词本" : "加入生词本"}
+                aria-label={starred ? "移出生词本" : "加入生词本"}
+                aria-pressed={starred}
+                onClick={toggleStar}
+              >
+                {starred ? <IconStarFilled /> : <IconStar />}
+              </button>
+              <button
+                type="button"
+                className="speak"
+                title="重新生成"
+                aria-label="重新生成"
+                onClick={retry}
+              >
+                <IconRefresh />
+              </button>
+            </>
+          )}
+          {lookupCount >= 2 && (
+            <span
+              className="badge badge--count"
+              title={`你在历史记录中一共查过 ${lookupCount} 次`}
             >
-              <IconRefresh />
-            </button>
+              第 {lookupCount} 次
+            </span>
           )}
           {/* mode 或独有字段还没到时不显示，避免流式开头先闪成默认 word。 */}
           {displayMode && <span className="badge">{MODE_LABELS[displayMode]}</span>}

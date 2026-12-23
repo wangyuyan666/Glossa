@@ -94,6 +94,8 @@ function lookupAsText(text: string, context: string | null): string {
 export function useLookup() {
   const [word, setWord] = useState<string | null>(null);
   const [context, setContext] = useState<string | null>(null);
+  const [starred, setStarred] = useState(false);
+  const [lookupCount, setLookupCount] = useState(0);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -134,10 +136,20 @@ export function useLookup() {
       reset();
       setWord(text);
       setContext(ctx);
+      setStarred(false);
+      setLookupCount(0);
       setPhase("explaining");
 
       const lookupId = crypto.randomUUID();
       lookupIdRef.current = lookupId;
+
+      // 查询刚开始时先读已有次数 + 1，让用户立刻看到「这是第几次查这个词」。
+      void api
+        .historyWordCount(text)
+        .then((prev) => {
+          if (lookupIdRef.current === lookupId) setLookupCount(prev + 1);
+        })
+        .catch(() => {});
 
       let acc = "";
       cancelRef.current = startStream(
@@ -159,6 +171,12 @@ export function useLookup() {
               { role: "assistant", content: explanationAsText(parsed ?? {}, acc) },
             ]);
             setPhase("ready");
+            void api
+              .historyWordCount(text)
+              .then((count) => {
+                if (lookupIdRef.current === lookupId) setLookupCount(count);
+              })
+              .catch(() => {});
           },
           onError: (message) => {
             setReasoning("");
@@ -177,13 +195,33 @@ export function useLookup() {
     start(word, context);
   }, [word, context, start]);
 
+  /** 切换当前条目的生词本收藏状态。 */
+  const toggleStar = useCallback(() => {
+    const id = lookupIdRef.current;
+    if (!id || phase !== "ready") return;
+    const next = !starred;
+    setStarred(next);
+    void api.historySetStarred(id, next).catch(() => {
+      if (lookupIdRef.current === id) setStarred(!next);
+    });
+  }, [phase, starred]);
+
   /** 从历史里恢复一次查询，不重新请求 LLM。 */
   const restore = useCallback(
     (detail: LookupDetail) => {
       reset();
       setWord(detail.text);
       setContext(detail.context);
+      setStarred(detail.starred);
+      setLookupCount(0);
       lookupIdRef.current = detail.id;
+
+      void api
+        .historyWordCount(detail.text)
+        .then((count) => {
+          if (lookupIdRef.current === detail.id) setLookupCount(count);
+        })
+        .catch(() => {});
 
       const parsed = parsePartialJson<Explanation>(detail.explanation);
       setRaw(detail.explanation);
@@ -253,6 +291,8 @@ export function useLookup() {
   return {
     word,
     context,
+    starred,
+    lookupCount,
     phase,
     error,
     raw,
@@ -262,6 +302,7 @@ export function useLookup() {
     answering,
     start,
     retry,
+    toggleStar,
     restore,
     ask,
   };

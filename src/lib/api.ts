@@ -52,11 +52,21 @@ export const checkTemplate = (kind: TemplateKind, body: string) =>
 export const probeTemplate = (kind: TemplateKind, body: string) =>
   invoke<TemplateProbe>("probe_template", { kind, body });
 
-export const historyList = (limit: number, offset: number, query: string | null) =>
-  invoke<LookupSummary[]>("history_list", { limit, offset, query });
+export const historyList = (
+  limit: number,
+  offset: number,
+  query: string | null,
+  starredOnly = false,
+) => invoke<LookupSummary[]>("history_list", { limit, offset, query, starredOnly });
 
 export const historyGet = (id: string) =>
   invoke<LookupDetail | null>("history_get", { id });
+
+export const historySetStarred = (id: string, starred: boolean) =>
+  invoke<void>("history_set_starred", { id, starred });
+
+export const historyWordCount = (text: string) =>
+  invoke<number>("history_word_count", { text });
 
 export const historyAppendTurn = (lookupId: string, role: string, content: string) =>
   invoke<void>("history_append_turn", { lookupId, role, content });

@@ -144,7 +144,9 @@ export function Main() {
           items={history.items}
           activeId={activeId}
           query={history.query}
+          starredOnly={history.starredOnly}
           onQueryChange={history.setQuery}
+          onStarredOnlyChange={history.setStarredOnly}
           onPick={pick}
           onDelete={remove}
           onClear={clear}
