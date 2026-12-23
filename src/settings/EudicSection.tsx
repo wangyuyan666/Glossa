@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import * as api from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import type { EudicConfig, EudicWordbook, Settings } from "../lib/types";
 import { IconChevronDown, IconEye, IconEyeOff, IconRefresh } from "../ui/icons";
 
@@ -23,6 +24,7 @@ type Status =
  * 即可直接拉取账号下的英语生词本列表，无需手动查 JSON 填 ID。
  */
 export function EudicSection({ eudic, savedEudic, onPatch }: Props) {
+  const { t } = useI18n();
   const [showToken, setShowToken] = useState(false);
   const [books, setBooks] = useState<EudicWordbook[]>([]);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
@@ -34,16 +36,16 @@ export function EudicSection({ eudic, savedEudic, onPatch }: Props) {
   const fetchWordbooks = async () => {
     const token = eudic.token.trim();
     if (!token) {
-      setStatus({ kind: "fail", message: "请先填写授权 Token。" });
+      setStatus({ kind: "fail", message: t.eudicNeedToken });
       return;
     }
 
-    setStatus({ kind: "busy", message: "正在获取生词本列表…" });
+    setStatus({ kind: "busy", message: t.eudicFetching });
     try {
       const list = await api.eudicListWordbooks(token);
       setBooks(list);
       if (list.length === 0) {
-        setStatus({ kind: "fail", message: "该账号下没有英语生词本。" });
+        setStatus({ kind: "fail", message: t.eudicEmpty });
         return;
       }
       // 尚未选生词本时默认帮用户选中第一个，省一次点击。
@@ -52,7 +54,7 @@ export function EudicSection({ eudic, savedEudic, onPatch }: Props) {
       }
       setStatus({
         kind: "ok",
-        message: `已获取 ${list.length} 个生词本，选择后点底部「保存」即可生效。`,
+        message: t.eudicLoaded(list.length),
       });
     } catch (e) {
       setStatus({ kind: "fail", message: String(e) });
@@ -67,34 +69,34 @@ export function EudicSection({ eudic, savedEudic, onPatch }: Props) {
 
   return (
     <section className="settings-card">
-      <h2>欧路词典</h2>
+      <h2>{t.eudicHeading}</h2>
       <p className="muted">
-        配置后可在查词结果页一键将单词同步到欧路词典生词本。登录{" "}
+        {t.eudicDescPrefix}{" "}
         <a
           href="https://my.eudic.net/OpenAPI/Authorization"
           target="_blank"
           rel="noreferrer"
         >
-          欧路词典开放 API
+          {t.eudicDescLink}
         </a>{" "}
-        即可获取授权 Token。
+        {t.eudicDescSuffix}
       </p>
 
       <label className="inline inline--wide">
-        授权 Token
+        {t.eudicTokenLabel}
         <span className="key-field">
           <input
             type={showToken ? "text" : "password"}
             value={eudic.token}
-            placeholder="例如 NIS xxxxx..."
+            placeholder={t.eudicTokenPlaceholder}
             spellCheck={false}
             onChange={(e) => update({ token: e.target.value })}
           />
           <button
             type="button"
             className="key-field__eye"
-            title={showToken ? "隐藏 Token" : "显示 Token"}
-            aria-label={showToken ? "隐藏 Token" : "显示 Token"}
+            title={showToken ? t.hideSecret : t.showSecret}
+            aria-label={showToken ? t.hideSecret : t.showSecret}
             onClick={() => setShowToken((v) => !v)}
           >
             {showToken ? <IconEyeOff /> : <IconEye />}
@@ -103,7 +105,7 @@ export function EudicSection({ eudic, savedEudic, onPatch }: Props) {
       </label>
 
       <label className="inline inline--wide">
-        生词本
+        {t.eudicWordbookLabel}
         <span className="voice-field">
           {books.length > 0 ? (
             <span className="select-field">
@@ -113,12 +115,12 @@ export function EudicSection({ eudic, savedEudic, onPatch }: Props) {
               >
                 {!selectedBookInList && eudic.wordbookId && (
                   <option value={eudic.wordbookId}>
-                    当前 ID：{eudic.wordbookId}
+                    {t.eudicCurrentId(eudic.wordbookId)}
                   </option>
                 )}
                 {books.map((book) => (
                   <option key={book.id} value={book.id}>
-                    {book.name}（ID: {book.id}）
+                    {book.name} (ID: {book.id})
                   </option>
                 ))}
               </select>
@@ -128,7 +130,7 @@ export function EudicSection({ eudic, savedEudic, onPatch }: Props) {
             <input
               style={{ flex: 1, minWidth: 0 }}
               value={eudic.wordbookId}
-              placeholder="点击右侧获取生词本，或手动填 ID（默认生词本一般为 0）"
+              placeholder={t.eudicWordbookPlaceholder}
               spellCheck={false}
               onChange={(e) => update({ wordbookId: e.target.value })}
             />
@@ -139,16 +141,12 @@ export function EudicSection({ eudic, savedEudic, onPatch }: Props) {
             onClick={() => void fetchWordbooks()}
           >
             <IconRefresh />
-            获取生词本
+            {t.fetchWordbooks}
           </button>
         </span>
       </label>
 
-      {dirty && (
-        <p className="status status--fail">
-          欧路词典配置尚未保存，请点底部「保存」后生效。
-        </p>
-      )}
+      {dirty && <p className="status status--fail">{t.eudicUnsaved}</p>}
 
       {status.kind !== "idle" && (
         <p className={`status status--${status.kind}`}>{status.message}</p>

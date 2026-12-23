@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 
 import * as api from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import type {
   PromptTemplate,
   TemplateIssue,
   TemplateProbe,
 } from "../lib/types";
-import { TEMPLATE_KIND_LABELS } from "../lib/types";
 
 interface Props {
   template: PromptTemplate;
@@ -15,13 +15,13 @@ interface Props {
   onClose: () => void;
 }
 
-const VARIABLE_HELP: Record<string, string> = {
-  nativeLanguage: "AI 释义语言，取「通用与存储 → 解释语言」的配置值",
-  context: "选中内容所在的原句；没有时替换成空串。通常不需要——选中内容本身在用户消息里发",
-};
-
 /** 编辑一个用户模板：正文、静态检查、实测。 */
 export function TemplateEditor({ template, variables, onChange, onClose }: Props) {
+  const { t } = useI18n();
+  const variableHelp: Record<string, string> = {
+    nativeLanguage: t.varNativeLanguage,
+    context: t.varContext,
+  };
   const [issues, setIssues] = useState<TemplateIssue[]>([]);
   const [probe, setProbe] = useState<TemplateProbe | null>(null);
   const [probing, setProbing] = useState(false);
@@ -54,12 +54,12 @@ export function TemplateEditor({ template, variables, onChange, onClose }: Props
         <input
           className="editor__name"
           value={template.name}
-          placeholder="模板名称"
+          placeholder={t.templateNamePlaceholder}
           onChange={(e) => onChange({ ...template, name: e.target.value })}
         />
-        <span className="editor__kind">{TEMPLATE_KIND_LABELS[template.kind]}</span>
+        <span className="editor__kind">{t.templateKindLabel(template.kind)}</span>
         <button type="button" onClick={onClose}>
-          收起
+          {t.collapse}
         </button>
       </div>
 
@@ -72,20 +72,18 @@ export function TemplateEditor({ template, variables, onChange, onClose }: Props
       />
 
       <details className="editor__vars">
-        <summary>可用变量</summary>
+        <summary>{t.availableVariables}</summary>
         <dl>
           {variables.map((name) => (
             <div key={name}>
               <dt>
                 <code>{`{{${name}}}`}</code>
               </dt>
-              <dd>{VARIABLE_HELP[name] ?? ""}</dd>
+              <dd>{variableHelp[name] ?? ""}</dd>
             </div>
           ))}
         </dl>
-        <p className="muted">
-          选中的内容<strong>不是</strong>变量——它在用户消息里发，模板只负责判断模式和组织回答。
-        </p>
+        <p className="muted">{t.selectionNotVariable}</p>
       </details>
 
       {issues.map((issue, i) => (
@@ -97,12 +95,10 @@ export function TemplateEditor({ template, variables, onChange, onClose }: Props
 
       <div className="editor__actions">
         <button type="button" onClick={() => void runProbe()} disabled={probing}>
-          {probing ? "实测中…" : template.kind === "explain" ? "实测三类" : "实测一次"}
+          {probing ? t.probing : template.kind === "explain" ? t.probeAllThree : t.probeOnce}
         </button>
         <span className="muted">
-          {template.kind === "explain"
-            ? "分别测试短语、短句和中文，验证模型会自行选对模式。"
-            : "用固定样例真发请求。静态检查抓不到「模型不听你的」，只有实测能。"}
+          {template.kind === "explain" ? t.probeExplainHint : t.probeChatHint}
         </span>
       </div>
 
@@ -111,34 +107,34 @@ export function TemplateEditor({ template, variables, onChange, onClose }: Props
       {probe && (
         <div className="probe">
           <p className={`status status--${probe.passed ? "ok" : "fail"}`}>
-            {probe.passed ? "✓ 全部样例通过" : "✗ 有样例未通过"}
+            {probe.passed ? `✓ ${t.probePassed}` : `✗ ${t.probeFailed}`}
           </p>
           {probe.cases.map((result) => (
             <div key={`${result.label}-${result.input}`} className="probe__case">
               <p className={`status status--${result.passed ? "ok" : "fail"}`}>
-                {result.passed ? "✓" : "✗"} {result.label}：{result.input}
+                {result.passed ? "✓" : "✗"} {result.label}: {result.input}
               </p>
               {!result.parsed && (
-                <p className="status status--fail">没解析出合法 JSON</p>
+                <p className="status status--fail">{t.probeInvalidJson}</p>
               )}
               {result.expectedMode && result.actualMode !== result.expectedMode && (
                 <p className="status status--fail">
-                  模式应为 {result.expectedMode}，实际为 {result.actualMode ?? "缺失"}
+                  {t.probeModeMismatch(result.expectedMode, result.actualMode ?? "—")}
                 </p>
               )}
               {result.missingFields.length > 0 && (
                 <p className="status status--fail">
-                  缺少字段：{result.missingFields.join("、")}
+                  {t.probeMissingFields(result.missingFields.join(", "))}
                 </p>
               )}
               {result.typeErrors.length > 0 && (
                 <p className="status status--fail">
-                  类型错误：{result.typeErrors.join("；")}
+                  {t.probeTypeErrors(result.typeErrors.join("; "))}
                 </p>
               )}
               {result.unexpectedFields.length > 0 && (
                 <p className="status status--fail">
-                  不应包含其他分支字段：{result.unexpectedFields.join("、")}
+                  {t.probeUnexpectedFields(result.unexpectedFields.join(", "))}
                 </p>
               )}
               <pre className="probe__raw">{result.raw}</pre>

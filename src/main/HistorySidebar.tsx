@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 
 import * as api from "../lib/api";
+import { useI18n, type Locale } from "../lib/i18n";
 import type { LookupSummary } from "../lib/types";
 import {
   IconBookPlus,
@@ -30,12 +31,14 @@ interface Props {
  * 位置上正好接得住——收起后工作区的左边缘就是原来侧栏的位置。
  */
 export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const { t } = useI18n();
+  const label = collapsed ? t.expandSidebar : t.collapseSidebar;
   return (
     <button
       type="button"
       className="plain sidebar-toggle"
-      title={`${collapsed ? "展开" : "收起"}侧栏 ⌘\\`}
-      aria-label={`${collapsed ? "展开" : "收起"}侧栏`}
+      title={`${label} ⌘\\`}
+      aria-label={label}
       aria-expanded={!collapsed}
       onClick={onToggle}
     >
@@ -44,21 +47,21 @@ export function SidebarToggle({ collapsed, onToggle }: { collapsed: boolean; onT
   );
 }
 
-function relativeTime(ms: number): string {
+function relativeTime(ms: number, locale: Locale, t: ReturnType<typeof useI18n>["t"]): string {
   const diff = Date.now() - ms;
   const minute = 60_000;
   const hour = 60 * minute;
   const day = 24 * hour;
 
-  if (diff < minute) return "刚刚";
-  if (diff < hour) return `${Math.floor(diff / minute)} 分钟前`;
-  if (diff < day) return `${Math.floor(diff / hour)} 小时前`;
-  if (diff < 7 * day) return `${Math.floor(diff / day)} 天前`;
-  return new Date(ms).toLocaleDateString();
+  if (diff < minute) return t.justNow;
+  if (diff < hour) return t.minutesAgo(Math.floor(diff / minute));
+  if (diff < day) return t.hoursAgo(Math.floor(diff / hour));
+  if (diff < 7 * day) return t.daysAgo(Math.floor(diff / day));
+  return new Date(ms).toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US");
 }
 
 /** 按自然日分组的组名。跨天要靠日历判断，不能拿「距今 24 小时」算今天。 */
-function dayLabel(ms: number): string {
+function dayLabel(ms: number, locale: Locale, t: ReturnType<typeof useI18n>["t"]): string {
   const then = new Date(ms);
   const now = new Date();
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -67,17 +70,24 @@ function dayLabel(ms: number): string {
     (midnight(now).getTime() - midnight(then).getTime()) / 86_400_000,
   );
 
-  if (days <= 0) return "今天";
-  if (days === 1) return "昨天";
-  if (days < 7) return "本周";
-  return then.toLocaleDateString(undefined, { year: "numeric", month: "long" });
+  if (days <= 0) return t.today;
+  if (days === 1) return t.yesterday;
+  if (days < 7) return t.thisWeek;
+  return then.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", {
+    year: "numeric",
+    month: "long",
+  });
 }
 
 /** 列表已按时间倒序，顺着切成连续的日期段即可，不用再排序。 */
-function groupByDay(items: LookupSummary[]): { label: string; items: LookupSummary[] }[] {
+function groupByDay(
+  items: LookupSummary[],
+  locale: Locale,
+  t: ReturnType<typeof useI18n>["t"],
+): { label: string; items: LookupSummary[] }[] {
   const groups: { label: string; items: LookupSummary[] }[] = [];
   for (const item of items) {
-    const label = dayLabel(item.createdAt);
+    const label = dayLabel(item.createdAt, locale, t);
     const last = groups[groups.length - 1];
     if (last?.label === label) last.items.push(item);
     else groups.push({ label, items: [item] });
@@ -97,6 +107,7 @@ export function HistorySidebar({
   onClear,
   onToggle,
 }: Props) {
+  const { locale, t } = useI18n();
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -133,7 +144,7 @@ export function HistorySidebar({
         <img className="brand__logo" src="/glossa-logo.png" alt="" />
         <div className="brand__text">
           <span className="brand__name">Glossa</span>
-          <span className="brand__tagline">英语学习 · 句子助手</span>
+          <span className="brand__tagline">{t.brandTagline}</span>
         </div>
         <SidebarToggle collapsed={false} onToggle={onToggle} />
       </header>
@@ -144,14 +155,14 @@ export function HistorySidebar({
           <input
             ref={searchRef}
             value={query}
-            placeholder="搜索历史记录"
+            placeholder={t.searchHistoryPlaceholder}
             onChange={(e) => onQueryChange(e.target.value)}
           />
           {query ? (
             <button
               type="button"
               className="plain"
-              title="清除搜索"
+              title={t.clearSearch}
               onClick={() => onQueryChange("")}
             >
               <IconClose />
@@ -162,7 +173,7 @@ export function HistorySidebar({
         </div>
       </div>
 
-      <div className="sidebar__tabs" role="tablist" aria-label="记录筛选">
+      <div className="sidebar__tabs" role="tablist" aria-label={t.filterLabel}>
         <button
           type="button"
           role="tab"
@@ -170,7 +181,7 @@ export function HistorySidebar({
           className={`sidebar__tab${!starredOnly ? " is-active" : ""}`}
           onClick={() => onStarredOnlyChange(false)}
         >
-          全部
+          {t.tabAll}
         </button>
         <button
           type="button"
@@ -180,22 +191,18 @@ export function HistorySidebar({
           onClick={() => onStarredOnlyChange(true)}
         >
           <IconStarFilled className="sidebar__tab-icon" />
-          生词本
+          {t.tabVocab}
         </button>
       </div>
 
       <div className="sidebar__list">
         {items.length === 0 && (
           <p className="sidebar__empty">
-            {query
-              ? "没有匹配的记录"
-              : starredOnly
-                ? "还没有收藏生词"
-                : "还没有查询记录"}
+            {query ? t.emptySearch : starredOnly ? t.emptyVocab : t.emptyHistory}
           </p>
         )}
 
-        {groupByDay(items).map((group) => (
+        {groupByDay(items, locale, t).map((group) => (
           <section key={group.label}>
             <h2 className="sidebar__group">{group.label}</h2>
             <ul className="sidebar__items">
@@ -223,26 +230,26 @@ export function HistorySidebar({
                     </span>
                     <span className="entry__row">
                       <span className="entry__sense">{item.sense}</span>
-                      <span className="entry__meta">{relativeTime(item.createdAt)}</span>
+                      <span className="entry__meta">{relativeTime(item.createdAt, locale, t)}</span>
                     </span>
                   </button>
                   {confirmingDeleteId === item.id ? (
                     <button
                       type="button"
                       className="entry__delete entry__delete--confirm"
-                      title="再次点击确认删除"
+                      title={t.deleteEntryConfirmTitle}
                       onClick={() => {
                         setConfirmingDeleteId(null);
                         onDelete(item.id);
                       }}
                     >
-                      删除
+                      {t.deleteEntryConfirm}
                     </button>
                   ) : (
                     <button
                       type="button"
                       className="entry__delete"
-                      title="删除这条记录"
+                      title={t.deleteEntry}
                       onClick={() => setConfirmingDeleteId(item.id)}
                     >
                       <IconClose />
@@ -266,10 +273,10 @@ export function HistorySidebar({
                 onClear();
               }}
             >
-              确认清空
+              {t.confirmClear}
             </button>
             <button type="button" onClick={() => setConfirmingClear(false)}>
-              取消
+              {t.cancel}
             </button>
           </>
         ) : (
@@ -279,7 +286,7 @@ export function HistorySidebar({
             onClick={() => setConfirmingClear(true)}
           >
             <IconTrash />
-            清空历史记录
+            {t.clearHistory}
           </button>
         )}
       </div>

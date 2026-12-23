@@ -29,6 +29,8 @@ const STREAM_EVENT: &str = "llm-stream";
 /// 历史有新记录时广播，主窗口据此刷新侧栏。
 /// 没有它的话，从弹窗查的词不会出现在已经打开的主窗口里。
 const HISTORY_EVENT: &str = "history-updated";
+/// 设置保存后广播，主窗口即时同步界面语言、欧路状态等配置。
+const SETTINGS_EVENT: &str = "settings-updated";
 
 // 额度要按**推理模型**来给：思考 token 也算 completion token，额度不够时思考写满就
 // 截断，正文一个字都没有（实际踩过：800 token 全被思考吃光，界面一片空白）。
@@ -89,7 +91,9 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
     config::save(&app, &settings).map_err(|e| {
         let _ = capture::sync_shortcut(&app, &previous);
         e.to_string()
-    })
+    })?;
+    let _ = app.emit(SETTINGS_EVENT, ());
+    Ok(())
 }
 
 #[tauri::command]

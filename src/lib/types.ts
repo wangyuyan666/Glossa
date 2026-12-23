@@ -1,5 +1,7 @@
 export type Protocol = "openai" | "anthropic";
 
+export type UiLanguage = "system" | "en" | "zh";
+
 export type ChainLookupMode = "followUp" | "newLookup";
 
 export interface Provider {
@@ -123,6 +125,9 @@ export interface Settings {
 
   /** 点击卡片内搭配/难点/选词时的链式查询行为，默认在当前会话继续提问 */
   chainLookupMode: ChainLookupMode;
+
+  /** 界面显示语言：默认跟随系统（system / en / zh） */
+  uiLanguage: UiLanguage;
 }
 
 export const DEFAULT_CAPTURE_SHORTCUT = "CommandOrControl+Shift+E";

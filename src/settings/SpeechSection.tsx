@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { useI18n } from "../lib/i18n";
 import {
   MAX_RATE,
   MIN_RATE,
@@ -24,14 +25,12 @@ interface Props {
 /** 试听句：长短适中，含常见连读和一个多音节词，够听出嗓子之间的差别。 */
 const SAMPLE = "The quick brown fox jumps over the lazy dog.";
 
-const TIER_LABELS = ["", "增强", "高品质"];
-
-/** 下拉里的显示名：把 macOS 的档位后缀换成中文，`Ava (Premium)` → `Ava · 高品质`。 */
-function voiceLabel(voice: Voice): string {
+/** 下拉里的显示名：把 macOS 的档位后缀换成当前界面语言。 */
+function voiceLabel(voice: Voice, tiers: [string, string, string]): string {
   const tier = voiceTier(voice.name);
   const bare = voice.name.replace(/\s*\((premium|enhanced)\)\s*$/i, "");
-  const quality = tier > 0 ? ` · ${TIER_LABELS[tier]}` : "";
-  return `${bare}${quality}（${voice.lang}）`;
+  const quality = tier > 0 ? ` · ${tiers[tier]}` : "";
+  return `${bare}${quality} (${voice.lang})`;
 }
 
 /**
@@ -41,6 +40,8 @@ function voiceLabel(voice: Voice): string {
  * `src-tauri/src/speech.rs` 顶部。
  */
 export function SpeechSection({ settings, onPatch }: Props) {
+  const { t } = useI18n();
+  const tiers: [string, string, string] = ["", t.voiceEnhanced, t.voicePremium];
   const all = useSyncExternalStore(subscribeVoices, voiceSnapshot);
   const [error, setError] = useState<string | null>(null);
   const rate = clampRate(settings.speechRate);
@@ -71,37 +72,40 @@ export function SpeechSection({ settings, onPatch }: Props) {
 
   return (
     <section className="settings-card">
-      <h2>发音</h2>
-      <p className="muted">朗读用 macOS 自带的语音合成，不联网，离线可用。</p>
+      <h2>{t.speechHeading}</h2>
+      <p className="muted">{t.speechDesc}</p>
 
       <label className="inline inline--wide">
-        嗓音
+        {t.voiceLabel}
         <span className="voice-field">
           <span className="select-field">
             <select
               value={settings.voice ?? ""}
               onChange={(e) => onPatch({ voice: e.target.value || null })}
             >
-              <option value="">自动{auto ? `（${voiceLabel(auto)}）` : ""}</option>
+              <option value="">
+                {t.voiceAuto}
+                {auto ? ` (${voiceLabel(auto, tiers)})` : ""}
+              </option>
               {voices.map((voice) => (
                 <option key={voice.name} value={voice.name}>
-                  {voiceLabel(voice)}
+                  {voiceLabel(voice, tiers)}
                 </option>
               ))}
             </select>
             <IconChevronDown className="select-field__arrow" />
           </span>
-          <button type="button" title="重新扫描系统嗓音" onClick={rescan}>
+          <button type="button" className="icon-btn" title={t.rescanVoices} onClick={rescan}>
             <IconRefresh />
           </button>
           <button type="button" onClick={preview}>
-            试听
+            {t.previewVoice}
           </button>
         </span>
       </label>
 
       <label className="inline inline--wide">
-        语速
+        {t.speechRateLabel}
         <span className="speech-rate">
           <input
             type="range"
@@ -117,14 +121,10 @@ export function SpeechSection({ settings, onPatch }: Props) {
         </span>
       </label>
 
-      {error && <p className="status status--fail">朗读失败：{error}</p>}
+      {error && <p className="status status--fail">{t.speakFailed(error)}</p>}
 
       {missingGoodVoice && (
-        <p className="status status--fail">
-          没找到高品质英语嗓音，现在念的是压缩版合成音，听感一般。到「系统设置 →
-          辅助功能 → 朗读内容 → 系统声音 → 管理声音 → 英语」下载 Ava、Zoe 或
-          Evan，装完点上面的刷新即可选到。
-        </p>
+        <p className="status status--fail">{t.missingGoodVoice}</p>
       )}
     </section>
   );

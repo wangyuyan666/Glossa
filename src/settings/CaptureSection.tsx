@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import * as api from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import {
   DEFAULT_CAPTURE_SHORTCUT,
   DEFAULT_TOGGLE_SHORTCUT,
@@ -106,6 +107,7 @@ export function CaptureSection({
   savedTick,
   onPatch,
 }: Props) {
+  const { t } = useI18n();
   const [trusted, setTrusted] = useState<boolean | null>(null);
   const [recordingTarget, setRecordingTarget] = useState<"capture" | "toggle" | null>(null);
   const [hotkeyErr, setHotkeyErr] = useState<string | null>(null);
@@ -180,11 +182,11 @@ export function CaptureSection({
         outcome.opened
           ? {
               kind: "ok",
-              message: "已交给 PopClip，在它弹出的确认框里点安装即可。",
+              message: t.popclipOpened,
             }
           : {
               kind: "fail",
-              message: `未检测到 PopClip，扩展已生成在 ${outcome.path}，装好 PopClip 后双击它即可。`,
+              message: t.popclipNotDetectedInstall(outcome.path),
             },
       );
       setHasPopclip(outcome.opened);
@@ -196,10 +198,8 @@ export function CaptureSection({
   return (
     <>
       <section className="settings-card">
-        <h2>全局快捷键取词</h2>
-        <p className="muted">
-          在任意 app 里选中内容后按快捷键查词，并尽可能带出所在原句作为上下文；看完按 Esc 切回原应用。
-        </p>
+        <h2>{t.captureShortcutHeading}</h2>
+        <p className="muted">{t.captureShortcutDesc}</p>
 
         <label className="settings-capture-toggle">
           <input
@@ -207,13 +207,13 @@ export function CaptureSection({
             checked={shortcutEnabled}
             onChange={(e) => void toggleCapture(e.target.checked)}
           />
-          <span>启用全局快捷键取词（打开时申请辅助功能权限）</span>
+          <span>{t.enableCaptureShortcut}</span>
         </label>
 
         {shortcutEnabled && (
           <div className="settings-capture-box">
             <div className="settings-capture-row">
-              <span className="settings-capture-label">取词快捷键</span>
+              <span className="settings-capture-label">{t.captureShortcutLabel}</span>
               <button
                 type="button"
                 className={`settings-shortcut-btn${recordingTarget === "capture" ? " is-recording" : ""}`}
@@ -222,7 +222,7 @@ export function CaptureSection({
                 }
               >
                 {recordingTarget === "capture"
-                  ? "请按下组合键（Esc 取消）"
+                  ? t.pressShortcut
                   : formatShortcut(captureShortcut)}
               </button>
               {captureShortcut !== DEFAULT_CAPTURE_SHORTCUT && (
@@ -233,32 +233,30 @@ export function CaptureSection({
                     onPatch({ captureShortcut: DEFAULT_CAPTURE_SHORTCUT });
                   }}
                 >
-                  恢复默认
+                  {t.resetDefault}
                 </button>
               )}
             </div>
 
             <div className="settings-capture-row">
-              <span className="settings-capture-label">辅助功能权限</span>
+              <span className="settings-capture-label">{t.accessibilityLabel}</span>
               {trusted ? (
-                <span className="status status--ok">已授权</span>
+                <span className="status status--ok">{t.accessibilityGranted}</span>
               ) : (
                 <>
-                  <span className="status status--fail">未授权（无法读取其他应用选区）</span>
+                  <span className="status status--fail">{t.accessibilityDenied}</span>
                   <button
                     type="button"
                     onClick={() => void api.openAccessibilitySettings()}
                   >
-                    打开系统设置
+                    {t.openSystemSettings}
                   </button>
                 </>
               )}
             </div>
 
             {shortcutDirty && (
-              <p className="status status--fail">
-                快捷键设置尚未保存，请点底部「保存」后生效。
-              </p>
+              <p className="status status--fail">{t.shortcutUnsaved}</p>
             )}
 
             {hotkeyErr && <p className="status status--fail">{hotkeyErr}</p>}
@@ -267,10 +265,8 @@ export function CaptureSection({
       </section>
 
       <section className="settings-card">
-        <h2>全局唤出主窗口</h2>
-        <p className="muted">
-          随时呼出主窗口并聚焦查询框（方便手动查词或中译英），再次按下或按 Esc 隐藏并切回原应用。无需辅助功能权限。
-        </p>
+        <h2>{t.toggleShortcutHeading}</h2>
+        <p className="muted">{t.toggleShortcutDesc}</p>
 
         <label className="settings-capture-toggle">
           <input
@@ -278,13 +274,13 @@ export function CaptureSection({
             checked={toggleShortcutEnabled}
             onChange={(e) => onPatch({ toggleShortcutEnabled: e.target.checked })}
           />
-          <span>启用全局唤出 / 隐藏主窗口快捷键</span>
+          <span>{t.enableToggleShortcut}</span>
         </label>
 
         {toggleShortcutEnabled && (
           <div className="settings-capture-box">
             <div className="settings-capture-row">
-              <span className="settings-capture-label">唤出快捷键</span>
+              <span className="settings-capture-label">{t.toggleShortcutLabel}</span>
               <button
                 type="button"
                 className={`settings-shortcut-btn${recordingTarget === "toggle" ? " is-recording" : ""}`}
@@ -293,7 +289,7 @@ export function CaptureSection({
                 }
               >
                 {recordingTarget === "toggle"
-                  ? "请按下组合键（Esc 取消）"
+                  ? t.pressShortcut
                   : formatShortcut(toggleShortcut)}
               </button>
               {toggleShortcut !== DEFAULT_TOGGLE_SHORTCUT && (
@@ -304,15 +300,13 @@ export function CaptureSection({
                     onPatch({ toggleShortcut: DEFAULT_TOGGLE_SHORTCUT });
                   }}
                 >
-                  恢复默认
+                  {t.resetDefault}
                 </button>
               )}
             </div>
 
             {toggleDirty && (
-              <p className="status status--fail">
-                唤出快捷键尚未保存，请点底部「保存」后生效。
-              </p>
+              <p className="status status--fail">{t.toggleUnsaved}</p>
             )}
 
             {hotkeyErr && !shortcutEnabled && (
@@ -323,38 +317,34 @@ export function CaptureSection({
       </section>
 
       <section className="settings-card">
-        <h2>PopClip 扩展</h2>
-        <p className="muted">
-          无需辅助功能权限，选中英文后点 PopClip 条上的 Glossa 图标查询（拿不到上下文）。
-        </p>
+        <h2>{t.popclipHeading}</h2>
+        <p className="muted">{t.popclipDesc}</p>
 
         <label className="inline">
-          本地监听端口
+          {t.listenPort}
           <input
             type="number"
             value={port}
             onChange={(e) => onPatch({ port: Number(e.target.value) || 8765 })}
           />
         </label>
-        <p className="muted">改端口后需重启 Glossa，并重新安装一次 PopClip 扩展。</p>
+        <p className="muted">{t.portRestartHint}</p>
 
         {portDirty && (
-          <p className="status status--fail">
-            端口改成了 {port} 但还没保存。先点下方「保存」，再安装扩展，否则装出来的还是旧端口。
-          </p>
+          <p className="status status--fail">{t.portDirtyHint(port)}</p>
         )}
 
         <button type="button" onClick={() => void install()}>
-          安装到 PopClip
+          {t.installPopclip}
         </button>
 
         {hasPopclip === false && status.kind === "idle" && (
           <p className="status status--fail">
-            未检测到 PopClip。它是收费软件，需先从{" "}
+            {t.popclipMissingPrefix}{" "}
             <a href="https://www.popclip.app/" target="_blank" rel="noreferrer">
               popclip.app
             </a>{" "}
-            安装。
+            {t.popclipMissingSuffix}
           </p>
         )}
 

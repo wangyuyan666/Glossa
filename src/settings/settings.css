@@ -9,7 +9,7 @@
 /* 左侧固定分类导航 + 右侧内容区，避免 8 张大卡堆成超长滚动页 */
 .settings-shell {
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: 204px 1fr;
   height: 100%;
   min-height: 0;
 }
@@ -48,6 +48,12 @@
   font-size: 13px;
   font-weight: 500;
   text-align: left;
+  white-space: nowrap;
+}
+
+.settings-nav__item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .settings-nav__item:hover:not(:disabled) {
@@ -225,10 +231,11 @@
   padding: 0 12px;
   font-size: 13px;
   line-height: 1;
+  white-space: nowrap;
 }
 
-/* 只有图标的那个按钮做成正方形，和旁边下拉框等高 */
-.voice-field button:has(> .icon:only-child) {
+/* 纯图标按钮用显式类标记：CSS :only-child 不计文本节点，会误伤「图标 + 文字」按钮 */
+.voice-field button.icon-btn {
   width: var(--control-h);
   padding: 0;
 }

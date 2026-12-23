@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
 import * as api from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import type { Protocol, Provider } from "../lib/types";
 import {
   DEFAULT_MAX_TOKENS,
   PROTOCOL_DEFAULT_BASE_URL,
-  PROTOCOL_LABELS,
 } from "../lib/types";
 import { IconChevronDown, IconEye, IconEyeOff } from "../ui/icons";
 import {
@@ -31,6 +31,7 @@ export function ProviderEditor({
   onRemove,
   onLoadModels,
 }: Props) {
+  const { t } = useI18n();
   const [revealKey, setRevealKey] = useState(false);
   const [testModel, setTestModel] = useState("");
   const [status, setStatus] = useState<ModelActionStatus>({ kind: "idle" });
@@ -66,12 +67,12 @@ export function ProviderEditor({
           ? {
               kind: "success",
               action: "models",
-              message: `已获取 ${loadedModels.length} 个模型`,
+              message: t.modelsLoaded(loadedModels.length),
             }
           : {
               kind: "error",
               action: "models",
-              message: "未获取到模型。该端点可能不支持模型列表，请手动填写模型名。",
+              message: t.modelsEmpty,
             },
       );
     } catch (e) {
@@ -79,7 +80,7 @@ export function ProviderEditor({
       setStatus({
         kind: "error",
         action: "models",
-        message: `获取模型失败：${e}。可手动填写模型名后继续测试。`,
+        message: t.modelsFailed(String(e)),
       });
     }
   };
@@ -91,7 +92,7 @@ export function ProviderEditor({
       setStatus({
         kind: "error",
         action: "test",
-        message: "请先填写模型名，再测试连接。",
+        message: t.fillModelFirst,
       });
       return;
     }
@@ -105,14 +106,14 @@ export function ProviderEditor({
       setStatus({
         kind: "success",
         action: "test",
-        message: `连接正常，模型回复：${reply}`,
+        message: t.testSuccess(reply),
       });
     } catch (e) {
       if (operation.current !== currentOperation) return;
       setStatus({
         kind: "error",
         action: "test",
-        message: `测试连接失败：${e}`,
+        message: t.testFailed(String(e)),
       });
     }
   };
@@ -133,33 +134,30 @@ export function ProviderEditor({
         <input
           className="provider__name"
           value={provider.name}
-          placeholder="名称，如 OpenAI / DeepSeek / 本地 Ollama"
+          placeholder={t.providerNamePlaceholder}
           onChange={(e) => patch({ name: e.target.value })}
         />
         <button type="button" className="danger provider__remove" onClick={onRemove}>
-          删除
+          {t.remove}
         </button>
       </div>
 
       <label>
-        协议
+        {t.protocol}
         <span className="select-field">
           <select
             value={provider.protocol}
             onChange={(e) => changeProtocol(e.target.value as Protocol)}
           >
-            {Object.entries(PROTOCOL_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
+            <option value="openai">{t.protocolOpenai}</option>
+            <option value="anthropic">{t.protocolAnthropic}</option>
           </select>
           <IconChevronDown className="select-field__arrow" />
         </span>
       </label>
 
       <label>
-        API Endpoint
+        {t.apiEndpoint}
         <input
           value={provider.baseUrl}
           placeholder={PROTOCOL_DEFAULT_BASE_URL[provider.protocol]}
@@ -168,7 +166,7 @@ export function ProviderEditor({
       </label>
 
       <label>
-        API Key
+        {t.apiKey}
         <span className="key-field">
           <input
             type={revealKey ? "text" : "password"}
@@ -180,7 +178,7 @@ export function ProviderEditor({
           <button
             type="button"
             className="key-field__eye"
-            title={revealKey ? "隐藏" : "显示明文"}
+            title={revealKey ? t.hideSecret : t.showSecret}
             onClick={() => setRevealKey((value) => !value)}
           >
             {revealKey ? <IconEyeOff /> : <IconEye />}
@@ -189,34 +187,30 @@ export function ProviderEditor({
       </label>
 
       <label>
-        输出上限
+        {t.maxTokens}
         <input
           type="number"
           min={256}
           step={1000}
           value={provider.maxTokens ?? ""}
-          placeholder={`${DEFAULT_MAX_TOKENS}（默认）`}
+          placeholder={t.maxTokensPlaceholder(DEFAULT_MAX_TOKENS)}
           onChange={(e) => {
             // 清空 → null（回落默认值）。解析不出数字也当没填，别把 NaN 存进配置。
             const value = Number(e.target.value);
             patch({ maxTokens: Number.isFinite(value) && value > 0 ? value : null });
           }}
         />
-        <small className="provider__note">
-          单次输出的 token 上限，<strong>含推理模型的思考部分</strong>。留空用{" "}
-          {DEFAULT_MAX_TOKENS}。端点撑得住更多时才往上调；填超过端点自身上限（常见是
-          4096）会直接报 400。
-        </small>
+        <small className="provider__note">{t.maxTokensNote(DEFAULT_MAX_TOKENS)}</small>
       </label>
 
       <div className="provider__test">
-        <label htmlFor={inputId}>测试模型</label>
+        <label htmlFor={inputId}>{t.testModel}</label>
         <div className="settings-model-control">
           <ModelCombobox
             id={inputId}
             value={testModel}
             options={models}
-            placeholder="填一个该端点上的模型名"
+            placeholder={t.testModelPlaceholder}
             onChange={handleTestModelChange}
           />
           <ModelActionButtons

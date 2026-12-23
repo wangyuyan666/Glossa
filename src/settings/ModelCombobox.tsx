@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { useI18n } from "../lib/i18n";
+
 interface Props {
   id?: string;
   value: string;
@@ -23,6 +25,7 @@ export function ModelCombobox({
   disabled = false,
   onChange,
 }: Props) {
+  const { t } = useI18n();
   const generatedId = useId();
   const listId = `${id ?? generatedId}-options`;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -133,7 +136,7 @@ export function ModelCombobox({
               </button>
             ))
           ) : (
-            <span className="settings-model-options__empty">无匹配模型，可继续手动输入</span>
+            <span className="settings-model-options__empty">{t.noMatchingModels}</span>
           )}
         </div>
       )}

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 
+import { useI18n } from "../lib/i18n";
 import type { Explanation, ExplanationMode } from "../lib/types";
 import {
   IconCheckCircle,
@@ -23,6 +24,7 @@ function CopyButton({
   label: string;
   disabled?: boolean;
 }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const copy = () => {
@@ -36,8 +38,8 @@ function CopyButton({
     <button
       type="button"
       className={`speak${copied ? " speak--on" : ""}`}
-      title={copied ? "已复制" : label}
-      aria-label={copied ? "已复制" : label}
+      title={copied ? t.copied : label}
+      aria-label={copied ? t.copied : label}
       disabled={disabled}
       onClick={copy}
     >
@@ -252,12 +254,13 @@ export function ExplanationCard({
  * 只有真挑出问题才显示：没毛病时模型给的是空串，不能因为键存在就渲染一个空框。
  */
 function GrammarNote({ grammar }: Pick<Partial<Explanation>, "grammar">) {
+  const { t } = useI18n();
   const issue = textValue(grammar?.issue).trim();
   const corrected = textValue(grammar?.corrected).trim();
   if (!issue) return null;
 
   return (
-    <Panel tone="danger" icon={<IconFix />} title="句子修正">
+    <Panel tone="danger" icon={<IconFix />} title={t.panelGrammar}>
       <p className="card__grammar-issue">{issue}</p>
       {corrected && <p className="card__grammar-fix">{corrected}</p>}
     </Panel>
@@ -276,6 +279,7 @@ function TermRows({
   context: string | null;
   onLookup?: (text: string, context: string | null) => void;
 }) {
+  const { t } = useI18n();
   return (
     <ul className="rows">
       {items.map((item, i) => {
@@ -287,7 +291,7 @@ function TermRows({
                 type="button"
                 className="rows__term rows__term--btn"
                 disabled={streaming}
-                title={`点击结合当前语境查询「${term}」`}
+                title={t.chainLookupTerm(term)}
                 onClick={() => onLookup(term, context)}
               >
                 {term}
@@ -312,6 +316,7 @@ function SentenceBody({
   structure,
   keyPoints,
 }: BodyProps) {
+  const { t } = useI18n();
   const translationText = textValue(translation);
   const structureText = textValue(structure);
   const points = objectItems(keyPoints);
@@ -324,14 +329,14 @@ function SentenceBody({
         <Panel
           tone="ok"
           icon={<IconTranslate />}
-          title={/[\u4e00-\u9fff]/.test(translationText) ? "中文翻译" : "句意改写"}
+          title={/[\u4e00-\u9fff]/.test(translationText) ? t.panelTranslationZh : t.panelParaphrase}
         >
           <p className="card__sense">{translationText}</p>
         </Panel>
       )}
 
       {(structureText || points.length > 0) && (
-        <Panel tone="accent" icon={<IconStructure />} title="语法解析">
+        <Panel tone="accent" icon={<IconStructure />} title={t.panelStructure}>
           {structureText && <p className="card__grammar-issue">{structureText}</p>}
           {points.length > 0 && (
             <TermRows
@@ -359,6 +364,7 @@ function TranslateBody({
   wordChoice,
   alternatives,
 }: BodyProps) {
+  const { t } = useI18n();
   const englishText = textValue(english);
   const choices = objectItems(wordChoice);
   const alternativesList = objectItems(alternatives);
@@ -366,17 +372,17 @@ function TranslateBody({
   return (
     <>
       {englishText && (
-        <Panel tone="ok" icon={<IconTranslate />} title="英文表达">
+        <Panel tone="ok" icon={<IconTranslate />} title={t.panelEnglish}>
           <p className="card__english">
             {englishText}
             <SpeakButton
               text={englishText}
-              label="朗读英文表达"
+              label={t.speakEnglish}
               disabled={streaming}
             />
             <CopyButton
               text={englishText}
-              label="复制英文表达"
+              label={t.copyEnglish}
               disabled={streaming}
             />
           </p>
@@ -384,7 +390,7 @@ function TranslateBody({
       )}
 
       {choices.length > 0 && (
-        <Panel tone="accent" icon={<IconKey />} title="选词解析">
+        <Panel tone="accent" icon={<IconKey />} title={t.panelWordChoice}>
           <div className="keygrid">
             {choices.map((point, i) => {
               const term = textValue(point.term).trim();
@@ -395,7 +401,7 @@ function TranslateBody({
                       type="button"
                       className="keycard__term keycard__term--btn"
                       disabled={streaming}
-                      title={`点击查询「${term}」`}
+                      title={t.chainLookupWord(term)}
                       onClick={() => onLookup(term, englishText.trim() || null)}
                     >
                       {term}
@@ -412,7 +418,7 @@ function TranslateBody({
       )}
 
       {alternativesList.length > 0 && (
-        <Panel tone="plain" icon={<IconSwap />} title="其他说法">
+        <Panel tone="plain" icon={<IconSwap />} title={t.panelAlternatives}>
           <ul className="card__alternatives">
             {alternativesList.map((alt, i) => {
               const altText = textValue(alt.text);
@@ -424,7 +430,7 @@ function TranslateBody({
                     {altText && (
                       <CopyButton
                         text={altText}
-                        label="复制该说法"
+                        label={t.copyAlternative}
                         disabled={streaming}
                       />
                     )}
@@ -451,6 +457,7 @@ function WordBody({
   collocations,
   example,
 }: BodyProps) {
+  const { t } = useI18n();
   // 提示词没规定音标带不带斜杠，模型两种都给。统一剥掉再由我们包，
   // 否则自带斜杠的会显示成 //rɪˈzɪliənt//。
   const barePhonetic = textValue(phonetic).trim().replace(/^\/+|\/+$/g, "");
@@ -474,7 +481,7 @@ function WordBody({
       )}
 
       {(senseText || whyText || collocationList.length > 0) && (
-        <Panel tone="ok" icon={<IconTranslate />} title="这里的意思">
+        <Panel tone="ok" icon={<IconTranslate />} title={t.panelSenseHere}>
           {senseText && <p className="card__sense">{senseText}</p>}
           {whyText && <p className="card__why">{whyText}</p>}
 
@@ -487,7 +494,7 @@ function WordBody({
                       type="button"
                       className="card__collocation-btn"
                       disabled={streaming}
-                      title={`点击查询搭配「${collocation}」`}
+                      title={t.chainLookupCollocation(collocation)}
                       onClick={() => onLookup(collocation, null)}
                     >
                       {collocation}
@@ -503,10 +510,10 @@ function WordBody({
       )}
 
       {exampleEn && (
-        <Panel tone="accent" icon={<IconQuote />} title="例句">
+        <Panel tone="accent" icon={<IconQuote />} title={t.panelExample}>
           <p className="card__example-en">
             {exampleEn}
-            <SpeakButton text={exampleEn} label="朗读例句" disabled={streaming} />
+            <SpeakButton text={exampleEn} label={t.speakExample} disabled={streaming} />
           </p>
           {exampleZh && <p className="card__example-zh">{exampleZh}</p>}
         </Panel>

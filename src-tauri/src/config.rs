@@ -23,6 +23,16 @@ pub enum Protocol {
     Anthropic,
 }
 
+/// 界面显示语言（Display Language）。默认跟随系统语言。
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum UiLanguage {
+    #[default]
+    System,
+    En,
+    Zh,
+}
+
 /// 点击卡片内的常见搭配 / 语法难点 / 选词时的链式查询行为。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -149,6 +159,10 @@ pub struct Settings {
     /// 链式查询方式：默认在当前会话继续提问，也可切换为新建查询。
     #[serde(default)]
     pub chain_lookup_mode: ChainLookupMode,
+
+    /// 界面显示语言：默认跟随系统（system / en / zh）。
+    #[serde(default)]
+    pub ui_language: UiLanguage,
 }
 
 fn default_port() -> u16 {
@@ -197,6 +211,7 @@ impl Default for Settings {
             toggle_shortcut: default_toggle_shortcut(),
             eudic: EudicConfig::default(),
             chain_lookup_mode: ChainLookupMode::default(),
+            ui_language: UiLanguage::default(),
         }
     }
 }
@@ -436,6 +451,7 @@ mod tests {
         );
         assert_eq!(settings.eudic, EudicConfig::default());
         assert_eq!(settings.chain_lookup_mode, ChainLookupMode::FollowUp);
+        assert_eq!(settings.ui_language, UiLanguage::System);
     }
 
     #[test]

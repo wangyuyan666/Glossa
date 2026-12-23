@@ -1,3 +1,4 @@
+import { useI18n } from "../lib/i18n";
 import {
   IconCheckCircle,
   IconRefresh,
@@ -32,6 +33,7 @@ export function ModelActionButtons({
   onGetModels,
   onTestConnection,
 }: ModelActionButtonsProps) {
+  const { t } = useI18n();
   const loading = status.kind === "loading";
   const gettingModels = loading && status.action === "models";
   const testingConnection = loading && status.action === "test";
@@ -45,7 +47,7 @@ export function ModelActionButtons({
         aria-busy={gettingModels || undefined}
       >
         {gettingModels ? <IconSpinner className="settings-model-spinner" /> : <IconRefresh />}
-        {gettingModels ? "获取中…" : "获取模型"}
+        {gettingModels ? t.gettingModels : t.getModels}
       </button>
       <button
         type="button"
@@ -54,7 +56,7 @@ export function ModelActionButtons({
         aria-busy={testingConnection || undefined}
       >
         {testingConnection ? <IconSpinner className="settings-model-spinner" /> : <IconTest />}
-        {testingConnection ? "测试中…" : "测试连接"}
+        {testingConnection ? t.testingConnection : t.testConnection}
       </button>
     </span>
   );

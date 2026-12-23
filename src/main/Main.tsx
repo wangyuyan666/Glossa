@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 
 import * as api from "../lib/api";
+import { setUiLanguage, useI18n } from "../lib/i18n";
 import * as speech from "../lib/speech";
 import type { ChainLookupMode, LookupPayload } from "../lib/types";
 import { AskBox } from "../lookup/AskBox";
@@ -15,6 +16,7 @@ import "./main.css";
 const COLLAPSED_KEY = "glossa.sidebarCollapsed";
 
 export function Main() {
+  const { t } = useI18n();
   const lookup = useLookup();
   const history = useHistory();
   const { start } = lookup;
@@ -85,6 +87,7 @@ export function Main() {
         );
         setChainLookupMode(s.chainLookupMode ?? "followUp");
         setNativeLanguage(s.nativeLanguage || "中文");
+        setUiLanguage(s.uiLanguage ?? "system");
         speech.configure({ voice: s.voice, rate: s.speechRate });
       });
       // 嗓子列表用来兜「配置里那个嗓子已经被卸载了」，见 speech.speak。
@@ -92,7 +95,11 @@ export function Main() {
     };
     apply();
     window.addEventListener("focus", apply);
-    return () => window.removeEventListener("focus", apply);
+    const unlistenSettings = listen("settings-updated", apply);
+    return () => {
+      window.removeEventListener("focus", apply);
+      void unlistenSettings.then((fn) => fn());
+    };
   }, []);
 
   // 划词触发的查询。冷启动时事件可能早于本组件挂载，所以先主动取一次暂存的。
@@ -170,9 +177,9 @@ export function Main() {
       <main className="workspace">
         {!configured && (
           <div className="banner">
-            <span>还没配置模型，查询无法进行。</span>
+            <span>{t.unconfiguredBanner}</span>
             <button type="button" onClick={() => void api.openSettings()}>
-              去设置
+              {t.goToSettings}
             </button>
           </div>
         )}
@@ -184,7 +191,7 @@ export function Main() {
             <input
               ref={queryInputRef}
               value={input}
-              placeholder="输入单词、短语或整句，回车查询"
+              placeholder={t.queryPlaceholder}
               autoFocus
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -195,7 +202,7 @@ export function Main() {
               <button
                 type="button"
                 className="plain"
-                title="清空输入"
+                title={t.clearInput}
                 onClick={() => setInput("")}
               >
                 <IconClose />
@@ -203,12 +210,12 @@ export function Main() {
             )}
           </div>
           <button type="button" className="primary" onClick={submit} disabled={!input.trim()}>
-            查询
+            {t.queryButton}
             <kbd>⏎</kbd>
           </button>
           <button type="button" onClick={() => void api.openSettings()}>
             <IconGear />
-            设置
+            {t.settingsButton}
           </button>
         </div>
 
@@ -233,7 +240,7 @@ export function Main() {
                 lookup.ask(question);
               }
             }}
-            idleHint="在上方输入要查的词或句子，或在其他 app 里划词后按取词快捷键 / 用 PopClip 触发。"
+            idleHint={t.idleHint}
           />
         </div>
 

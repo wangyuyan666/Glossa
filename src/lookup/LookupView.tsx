@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import * as api from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import * as speech from "../lib/speech";
 import {
   IconBookPlus,
@@ -19,13 +20,6 @@ import {
 import { SpeakButton } from "./SpeakButton";
 import { ThinkingNote } from "./ThinkingNote";
 import type { useLookup } from "./useLookup";
-
-/** 模式由统一释义模型返回；旧历史没有 mode 时由卡片字段回退推断。 */
-const MODE_LABELS = {
-  word: "单词 / 短语释义",
-  sentence: "英文句子释义",
-  translate: "译成英文",
-} as const;
 
 interface Props {
   lookup: ReturnType<typeof useLookup>;
@@ -68,6 +62,12 @@ export function LookupView({
   onChainLookup,
   idleHint,
 }: Props) {
+  const { t } = useI18n();
+  const modeLabels = {
+    word: t.modeWord,
+    sentence: t.modeSentence,
+    translate: t.modeTranslate,
+  } as const;
   const {
     word,
     context,
@@ -188,15 +188,15 @@ export function LookupView({
           {/* 单词和句子都是选中原文本身要念的；翻译模式的原文不是英文，念了没用。
               等 mode 到了再挂喇叭，免得先冒出来又缩回去。 */}
           {(displayMode === "word" || displayMode === "sentence") && (
-            <SpeakButton text={word} label="朗读原文 ⌘P" />
+            <SpeakButton text={word} label={t.speakOriginal} />
           )}
           {phase === "ready" && (
             <>
               <button
                 type="button"
                 className={`speak${starred ? " speak--star" : ""}`}
-                title={starred ? "移出生词本 ⌘D" : "加入生词本 ⌘D"}
-                aria-label={starred ? "移出生词本" : "加入生词本"}
+                title={starred ? t.removeStar : t.addStar}
+                aria-label={starred ? t.removeStar : t.addStar}
                 aria-pressed={starred}
                 onClick={toggleStar}
               >
@@ -206,16 +206,8 @@ export function LookupView({
                 <button
                   type="button"
                   className={`speak${syncedToEudic ? " speak--ok" : ""}`}
-                  title={
-                    syncedToEudic
-                      ? "已添加到欧路词典生词本（点击或按 ⌘E 可再次同步）"
-                      : "添加到欧路词典生词本 ⌘E"
-                  }
-                  aria-label={
-                    syncedToEudic
-                      ? "已添加到欧路词典生词本"
-                      : "添加到欧路词典生词本"
-                  }
+                  title={syncedToEudic ? t.addedEudic : t.addEudic}
+                  aria-label={syncedToEudic ? t.addedEudic : t.addEudic}
                   disabled={eudicState.kind === "busy"}
                   onClick={() => void addToEudic()}
                 >
@@ -229,8 +221,8 @@ export function LookupView({
               <button
                 type="button"
                 className="speak"
-                title="重新生成 ⌘R"
-                aria-label="重新生成"
+                title={t.regenerate}
+                aria-label={t.regenerate}
                 onClick={retry}
               >
                 <IconRefresh />
@@ -240,13 +232,13 @@ export function LookupView({
           {lookupCount >= 2 && (
             <span
               className="badge badge--count"
-              title={`你在历史记录中一共查过 ${lookupCount} 次`}
+              title={t.lookupCountTitle(lookupCount)}
             >
-              第 {lookupCount} 次
+              {t.lookupCountBadge(lookupCount)}
             </span>
           )}
           {/* mode 或独有字段还没到时不显示，避免流式开头先闪成默认 word。 */}
-          {displayMode && <span className="badge">{MODE_LABELS[displayMode]}</span>}
+          {displayMode && <span className="badge">{modeLabels[displayMode]}</span>}
         </header>
       )}
 
@@ -274,10 +266,10 @@ export function LookupView({
           <div className="lookup__error-actions">
             <button type="button" className="primary" onClick={retry}>
               <IconRefresh />
-              重试
+              {t.retry}
             </button>
             <button type="button" onClick={() => void api.openSettings()}>
-              打开设置
+              {t.openSettings}
             </button>
           </div>
         </div>

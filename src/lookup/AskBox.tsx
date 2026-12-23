@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { useI18n } from "../lib/i18n";
 import { IconSend } from "../ui/icons";
 import type { Phase } from "./useLookup";
 
@@ -11,6 +12,7 @@ interface Props {
 
 /** 追问输入框。释义出完之前禁用——没有释义做上下文，追问没有意义。 */
 export function AskBox({ phase, answering, onAsk }: Props) {
+  const { t } = useI18n();
   const [input, setInput] = useState("");
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const disabled = phase !== "ready" || answering !== null;
@@ -37,7 +39,7 @@ export function AskBox({ phase, answering, onAsk }: Props) {
             ref={boxRef}
             rows={1}
             value={input}
-            placeholder={phase === "ready" ? "继续提问，深入学习…" : "等释义出完再追问"}
+            placeholder={phase === "ready" ? t.askPlaceholderReady : t.askPlaceholderWaiting}
             disabled={disabled}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -57,10 +59,10 @@ export function AskBox({ phase, answering, onAsk }: Props) {
           disabled={disabled || !input.trim()}
         >
           <IconSend />
-          发送
+          {t.send}
         </button>
       </div>
-      <p className="askbox__hint">提示：按 Enter 发送，Shift + Enter 换行</p>
+      <p className="askbox__hint">{t.askHint}</p>
     </div>
   );
 }

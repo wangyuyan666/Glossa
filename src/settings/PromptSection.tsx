@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 
 import * as api from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import type {
   PromptTemplate,
   Settings as SettingsData,
   TemplateKind,
 } from "../lib/types";
-import { TEMPLATE_KIND_LABELS } from "../lib/types";
 import { IconChevronDown } from "../ui/icons";
 import { TemplateEditor } from "./TemplateEditor";
 
@@ -32,6 +32,7 @@ function activeField(kind: TemplateKind): keyof SettingsData {
 }
 
 export function PromptSection({ settings, onPatch }: Props) {
+  const { t } = useI18n();
   const [builtins, setBuiltins] = useState<PromptTemplate[]>([]);
   const [variables, setVariables] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -51,11 +52,14 @@ export function PromptSection({ settings, onPatch }: Props) {
     onPatch({ [activeField(kind)]: id } as Partial<SettingsData>);
   };
 
+  const displayName = (template: PromptTemplate) =>
+    template.builtin ? t.builtinTemplateName(template.kind) : template.name || t.unnamed;
+
   /** 从内置模板复制一份可编辑的。没人愿意从空白开始写提示词。 */
   const copyFrom = (source: PromptTemplate) => {
     const copy: PromptTemplate = {
       id: crypto.randomUUID(),
-      name: `${source.name} 副本`,
+      name: t.copyName(displayName(source)),
       kind: source.kind,
       body: source.body,
       builtin: false,
@@ -84,34 +88,29 @@ export function PromptSection({ settings, onPatch }: Props) {
 
   return (
     <section className="settings-card">
-      <h2>提示词</h2>
-      <p className="muted">
-        统一释义模板在同一次请求里自行判断单词、句子或译成英文，不再按词数硬分流。
-        内置模板不可修改、不可删除，但可以「复制为我的」再改。删掉正在用的模板会自动回落到内置。
-      </p>
+      <h2>{t.promptsHeading}</h2>
+      <p className="muted">{t.promptsDesc}</p>
       {legacyTemplates.length > 0 && (
-        <p className="warn">
-          旧版单词、句子和翻译模板已停用但仍完整保留。它们只覆盖单一输出结构，不能安全自动合并为统一释义模板。
-        </p>
+        <p className="warn">{t.legacyTemplatesWarn}</p>
       )}
 
       {KINDS.map((kind) => {
         const active = settings[activeField(kind)] as string | null;
-        const options = all.filter((t) => t.kind === kind);
+        const options = all.filter((tpl) => tpl.kind === kind);
         return (
           <label key={kind} className="inline">
-            {TEMPLATE_KIND_LABELS[kind]}
+            {t.templateKindLabel(kind)}
             <span className="select-field">
               <select
                 value={active ?? ""}
                 onChange={(e) => setActive(kind, e.target.value || null)}
               >
-                <option value="">内置</option>
+                <option value="">{t.builtinOption}</option>
                 {options
-                  .filter((t) => !t.builtin)
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name || "(未命名)"}
+                  .filter((tpl) => !tpl.builtin)
+                  .map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name || t.unnamed}
                     </option>
                   ))}
               </select>
@@ -121,18 +120,18 @@ export function PromptSection({ settings, onPatch }: Props) {
         );
       })}
 
-      <h3 className="prompts__subhead">管理模板</h3>
+      <h3 className="prompts__subhead">{t.manageTemplates}</h3>
       <ul className="templates">
         {all.map((template) => (
           <li key={template.id} className="template">
             <span className="template__name">
-              {template.builtin && <span title="内置，不可修改">🔒 </span>}
-              {template.name || "(未命名)"}
+              {template.builtin && <span title={t.builtinReadonlyTitle}>🔒 </span>}
+              {displayName(template)}
             </span>
-            <span className="template__kind">{TEMPLATE_KIND_LABELS[template.kind]}</span>
+            <span className="template__kind">{t.templateKindLabel(template.kind)}</span>
             {template.builtin ? (
               <button type="button" onClick={() => copyFrom(template)}>
-                复制为我的
+                {t.copyAsMine}
               </button>
             ) : (
               <>
@@ -142,14 +141,14 @@ export function PromptSection({ settings, onPatch }: Props) {
                     setEditingId(editingId === template.id ? null : template.id)
                   }
                 >
-                  {editingId === template.id ? "收起" : "编辑"}
+                  {editingId === template.id ? t.collapse : t.edit}
                 </button>
                 <button
                   type="button"
                   className="danger"
                   onClick={() => removeTemplate(template)}
                 >
-                  删除
+                  {t.remove}
                 </button>
               </>
             )}
