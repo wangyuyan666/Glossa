@@ -1,5 +1,7 @@
 export type Protocol = "openai" | "anthropic";
 
+export type ChainLookupMode = "followUp" | "newLookup";
+
 export interface Provider {
   id: string;
   name: string;
@@ -111,11 +113,20 @@ export interface Settings {
   /** 全局取词快捷键，如 CommandOrControl+Shift+E */
   captureShortcut: string;
 
+  /** 是否启用全局唤出/隐藏主窗口快捷键 */
+  toggleShortcutEnabled: boolean;
+  /** 全局唤出主窗口快捷键，如 CommandOrControl+Shift+G */
+  toggleShortcut: string;
+
   /** 欧路词典生词本同步配置（可选） */
   eudic: EudicConfig;
+
+  /** 点击卡片内搭配/难点/选词时的链式查询行为，默认在当前会话继续提问 */
+  chainLookupMode: ChainLookupMode;
 }
 
 export const DEFAULT_CAPTURE_SHORTCUT = "CommandOrControl+Shift+E";
+export const DEFAULT_TOGGLE_SHORTCUT = "CommandOrControl+Shift+G";
 
 /** 侧栏列表项，不含对话内容 */
 export interface LookupSummary {

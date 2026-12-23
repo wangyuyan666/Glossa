@@ -26,8 +26,10 @@ pub struct Selection {
 
 /// 默认的全局取词快捷键。
 pub const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+E";
+/// 默认的全局唤出/隐藏主窗口快捷键。
+pub const DEFAULT_TOGGLE_SHORTCUT: &str = "CommandOrControl+Shift+G";
 
-/// 根据配置同步全局快捷键注册状态。
+/// 根据配置同步全局快捷键注册状态（取词快捷键 + 唤出主窗口快捷键）。
 ///
 /// 先清空已有注册再按新配置重新注册。`RegisterEventHotKey` 优先级低，
 /// 快捷键被系统或其他应用占用时会注册失败——绝不静默吞掉，把错误存进状态并明确返回。
@@ -35,33 +37,73 @@ pub fn sync_shortcut(app: &AppHandle, settings: &Settings) -> Result<(), String>
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
 
-    if !settings.shortcut_enabled {
-        crate::state::set_shortcut_error(app, None);
-        return Ok(());
+    let capture_parsed = if settings.shortcut_enabled {
+        let raw = settings.capture_shortcut.trim();
+        let sc = Shortcut::from_str(raw).map_err(|e| {
+            let msg = format!("取词快捷键「{raw}」格式无效：{e}");
+            crate::state::set_shortcut_error(app, Some(msg.clone()));
+            msg
+        })?;
+        Some((raw.to_string(), sc))
+    } else {
+        None
+    };
+
+    let toggle_parsed = if settings.toggle_shortcut_enabled {
+        let raw = settings.toggle_shortcut.trim();
+        let sc = Shortcut::from_str(raw).map_err(|e| {
+            let msg = format!("唤出窗口快捷键「{raw}」格式无效：{e}");
+            crate::state::set_shortcut_error(app, Some(msg.clone()));
+            msg
+        })?;
+        Some((raw.to_string(), sc))
+    } else {
+        None
+    };
+
+    if let (Some((_, cap)), Some((_, tog))) = (&capture_parsed, &toggle_parsed) {
+        if cap == tog {
+            let msg = "取词快捷键与唤出窗口快捷键不能相同".to_string();
+            crate::state::set_shortcut_error(app, Some(msg.clone()));
+            return Err(msg);
+        }
     }
 
-    let raw = settings.capture_shortcut.trim();
-    let shortcut = Shortcut::from_str(raw).map_err(|e| {
-        let msg = format!("快捷键「{raw}」格式无效：{e}");
-        crate::state::set_shortcut_error(app, Some(msg.clone()));
-        msg
-    })?;
-
-    if let Err(e) = gs.on_shortcut(shortcut, |app, _shortcut, event| {
-        if event.state != ShortcutState::Pressed {
-            return;
+    if let Some((raw, shortcut)) = capture_parsed {
+        if let Err(e) = gs.on_shortcut(shortcut, |app, _shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            let app = app.clone();
+            // 放到后台线程执行，避免阻塞热键回调线程（Cmd+C 兜底会短轮询剪贴板）。
+            std::thread::spawn(move || trigger_lookup(&app));
+        }) {
+            let msg = format!("取词快捷键「{raw}」注册失败（可能已被系统或其他应用占用）：{e}");
+            crate::state::set_shortcut_error(app, Some(msg.clone()));
+            return Err(msg);
         }
-        let app = app.clone();
-        // 放到后台线程执行，避免阻塞热键回调线程（Cmd+C 兜底会短轮询剪贴板）。
-        std::thread::spawn(move || trigger_lookup(&app));
-    }) {
-        let msg = format!("快捷键「{raw}」注册失败（可能已被系统或其他应用占用）：{e}");
-        crate::state::set_shortcut_error(app, Some(msg.clone()));
-        return Err(msg);
+        eprintln!("[capture] 已注册全局取词快捷键: {raw}");
+    }
+
+    if let Some((raw, shortcut)) = toggle_parsed {
+        if let Err(e) = gs.on_shortcut(shortcut, |app, _shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            if let Err(err) = windows::toggle_main(app) {
+                eprintln!("[capture] 切换主窗口失败: {err}");
+            }
+        }) {
+            let _ = gs.unregister_all();
+            let msg =
+                format!("唤出窗口快捷键「{raw}」注册失败（可能已被系统或其他应用占用）：{e}");
+            crate::state::set_shortcut_error(app, Some(msg.clone()));
+            return Err(msg);
+        }
+        eprintln!("[capture] 已注册全局唤出窗口快捷键: {raw}");
     }
 
     crate::state::set_shortcut_error(app, None);
-    eprintln!("[capture] 已注册全局快捷键: {raw}");
     Ok(())
 }
 

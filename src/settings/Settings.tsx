@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import * as api from "../lib/api";
 import type {
+  ChainLookupMode,
   Provider,
   RoleBinding,
   Settings as SettingsData,
 } from "../lib/types";
 import {
   DEFAULT_CAPTURE_SHORTCUT,
+  DEFAULT_TOGGLE_SHORTCUT,
   PROTOCOL_DEFAULT_BASE_URL,
 } from "../lib/types";
 import {
@@ -51,7 +53,10 @@ const EMPTY: SettingsData = {
   speechRate: 1,
   shortcutEnabled: false,
   captureShortcut: DEFAULT_CAPTURE_SHORTCUT,
+  toggleShortcutEnabled: false,
+  toggleShortcut: DEFAULT_TOGGLE_SHORTCUT,
   eudic: { token: "", wordbookId: "" },
+  chainLookupMode: "followUp",
 };
 
 const IDLE_ACTION: ModelActionStatus = { kind: "idle" };
@@ -162,6 +167,8 @@ export function Settings() {
   const [savedShortcut, setSavedShortcut] = useState<{
     enabled: boolean;
     shortcut: string;
+    toggleEnabled: boolean;
+    toggleShortcut: string;
   } | null>(null);
   const [savedEudic, setSavedEudic] = useState<SettingsData["eudic"] | null>(null);
 
@@ -200,6 +207,8 @@ export function Settings() {
       setSavedShortcut({
         enabled: loaded.shortcutEnabled,
         shortcut: loaded.captureShortcut,
+        toggleEnabled: loaded.toggleShortcutEnabled,
+        toggleShortcut: loaded.toggleShortcut,
       });
       setSavedEudic(loaded.eudic);
       setSaved(null);
@@ -352,6 +361,8 @@ export function Settings() {
         setSavedShortcut({
           enabled: snapshot.shortcutEnabled,
           shortcut: snapshot.captureShortcut,
+          toggleEnabled: snapshot.toggleShortcutEnabled,
+          toggleShortcut: snapshot.toggleShortcut,
         });
         setSavedEudic(snapshot.eudic);
       }
@@ -643,8 +654,12 @@ export function Settings() {
                 <CaptureSection
                   shortcutEnabled={settings.shortcutEnabled}
                   captureShortcut={settings.captureShortcut}
+                  toggleShortcutEnabled={settings.toggleShortcutEnabled}
+                  toggleShortcut={settings.toggleShortcut}
                   savedShortcutEnabled={savedShortcut?.enabled ?? null}
                   savedCaptureShortcut={savedShortcut?.shortcut ?? null}
+                  savedToggleShortcutEnabled={savedShortcut?.toggleEnabled ?? null}
+                  savedToggleShortcut={savedShortcut?.toggleShortcut ?? null}
                   port={settings.port}
                   savedPort={savedPort}
                   savedTick={saved}
@@ -670,7 +685,7 @@ export function Settings() {
               {activeTab === "general" && (
                 <>
                   <section className="settings-card">
-                    <h2>语言</h2>
+                    <h2>语言与交互</h2>
                     <label className="inline">
                       解释语言
                       <span className="select-field">
@@ -692,6 +707,27 @@ export function Settings() {
                       </span>
                     </label>
                     <p className="muted">决定模型用哪种语言为你解释单词和句子。</p>
+
+                    <label className="inline">
+                      链式查询
+                      <span className="select-field">
+                        <select
+                          value={settings.chainLookupMode}
+                          onChange={(e) =>
+                            patch({
+                              chainLookupMode: e.target.value as ChainLookupMode,
+                            })
+                          }
+                        >
+                          <option value="followUp">在当前会话继续提问（默认）</option>
+                          <option value="newLookup">新建独立查询</option>
+                        </select>
+                        <IconChevronDown className="select-field__arrow" />
+                      </span>
+                    </label>
+                    <p className="muted">
+                      点击释义卡片里的常见搭配、语法难点或选词时，默认在下方继续追问以保留当前语境；也可改为发起全新查询。
+                    </p>
                   </section>
 
                   <BackupSection onRestored={load} />

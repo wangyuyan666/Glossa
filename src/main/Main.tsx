@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import * as api from "../lib/api";
 import * as speech from "../lib/speech";
-import type { LookupPayload } from "../lib/types";
+import type { ChainLookupMode, LookupPayload } from "../lib/types";
 import { AskBox } from "../lookup/AskBox";
 import { LookupView } from "../lookup/LookupView";
 import { useLookup } from "../lookup/useLookup";
@@ -23,6 +23,7 @@ export function Main() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [configured, setConfigured] = useState(true);
   const [eudicConfigured, setEudicConfigured] = useState(false);
+  const [chainLookupMode, setChainLookupMode] = useState<ChainLookupMode>("followUp");
   const queryInputRef = useRef<HTMLInputElement>(null);
 
   // 收起状态只是窗口布局偏好，没必要走后端 settings，放 localStorage 就够。
@@ -81,6 +82,7 @@ export function Main() {
         setEudicConfigured(
           Boolean(s.eudic?.token?.trim() && s.eudic?.wordbookId?.trim()),
         );
+        setChainLookupMode(s.chainLookupMode ?? "followUp");
         speech.configure({ voice: s.voice, rate: s.speechRate });
       });
       // 嗓子列表用来兜「配置里那个嗓子已经被卸载了」，见 speech.speak。
@@ -104,8 +106,13 @@ export function Main() {
       setActiveId(null);
       start(payload.text, payload.context);
     });
+    const unlistenFocus = listen("focus-query", () => {
+      queryInputRef.current?.focus();
+      queryInputRef.current?.select();
+    });
     return () => {
       void unlisten.then((fn) => fn());
+      void unlistenFocus.then((fn) => fn());
     };
   }, [start]);
 
@@ -207,6 +214,17 @@ export function Main() {
           <LookupView
             lookup={lookup}
             eudicConfigured={eudicConfigured}
+            onChainLookup={(text, ctx) => {
+              if (chainLookupMode === "newLookup") {
+                setActiveId(null);
+                start(text, ctx);
+              } else {
+                const question = ctx
+                  ? `请详细解释「${text}」在这句话里的含义和用法，并举 1-2 个地道例句。`
+                  : `请详细解释搭配「${text}」的含义、常见用法和语气，并举 1-2 个地道例句。`;
+                lookup.ask(question);
+              }
+            }}
             idleHint="在上方输入要查的词或句子，或在其他 app 里划词后按取词快捷键 / 用 PopClip 触发。"
           />
         </div>

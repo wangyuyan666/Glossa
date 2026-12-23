@@ -58,6 +58,34 @@ pub fn dismiss_main(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
+/// 切换主窗口显示/隐藏（供全局唤出快捷键与菜单栏使用）。
+///
+/// 唤出时用与 `present` 相同的临时置顶技巧绕过 macOS 后台抢焦点限制，并通知前端聚焦顶部查询框。
+pub fn toggle_main(app: &AppHandle) -> Result<()> {
+    let window = app
+        .get_webview_window(MAIN_LABEL)
+        .context("找不到 main 窗口")?;
+    let visible = window.is_visible().unwrap_or(false);
+    let focused = window.is_focused().unwrap_or(false);
+    if visible && focused {
+        return dismiss_main(app);
+    }
+
+    if !crate::capture::is_self_frontmost() {
+        crate::state::set_previous_app(app, crate::capture::frontmost_app_pid());
+    }
+
+    window.set_always_on_top(true)?;
+    window.show()?;
+    window.unminimize().ok();
+    window.set_focus()?;
+    window.set_always_on_top(false)?;
+    crate::first_mouse::allow(&window);
+
+    let _ = app.emit_to(MAIN_LABEL, "focus-query", ());
+    Ok(())
+}
+
 /// 唤出主窗口并把查询送过去。取词层（`server.rs`）的落点。
 ///
 /// 这里不能只调 `show_main`：查询是 PopClip 发起的，那一刻前台 app 是别人，

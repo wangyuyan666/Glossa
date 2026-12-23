@@ -51,6 +51,10 @@ interface Props {
   streaming: boolean;
   /** 解析不出 JSON 时兜底展示的原始输出。 */
   raw: string;
+  /** 当前查询的原文，句子模式下链式查难点时把它作为上下文传给下一次查询。 */
+  sourceText?: string | null;
+  /** 点击搭配 / 难点 / 选词时触发链式查词。 */
+  onLookup?: (text: string, context: string | null) => void;
 }
 
 export type Mode = ExplanationMode;
@@ -61,7 +65,11 @@ type UnknownRecord = Record<string, unknown>;
  * 分支正文的 props。字段照旧整份摊开，另带一个 `streaming`——朗读按钮要靠它
  * 判断文本长完了没有，念半句比没得念更糟。
  */
-type BodyProps = Partial<Explanation> & { streaming: boolean };
+type BodyProps = Partial<Explanation> & {
+  streaming: boolean;
+  sourceText?: string | null;
+  onLookup?: (text: string, context: string | null) => void;
+};
 
 function textValue(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -198,7 +206,13 @@ function Panel({
  * 释义卡片。字段是流式逐个到齐的，所以每块都独立判空——
  * 不能等整份 JSON 收完再渲染，那样就没有"边收边看"的效果了。
  */
-export function ExplanationCard({ explanation, streaming, raw }: Props) {
+export function ExplanationCard({
+  explanation,
+  streaming,
+  raw,
+  sourceText,
+  onLookup,
+}: Props) {
   // mode 先到时还没有可见内容，继续显示骨架；流结束仍没有内容则展示原始输出。
   if (!hasRenderableExplanation(explanation)) {
     return streaming ? (
@@ -217,11 +231,16 @@ export function ExplanationCard({ explanation, streaming, raw }: Props) {
   return (
     <div className={`card${streaming ? " card--streaming" : ""}`}>
       {mode === "translate" ? (
-        <TranslateBody {...explanation} streaming={streaming} />
+        <TranslateBody {...explanation} streaming={streaming} onLookup={onLookup} />
       ) : mode === "sentence" ? (
-        <SentenceBody {...explanation} />
+        <SentenceBody
+          {...explanation}
+          streaming={streaming}
+          sourceText={sourceText}
+          onLookup={onLookup}
+        />
       ) : (
-        <WordBody {...explanation} streaming={streaming} />
+        <WordBody {...explanation} streaming={streaming} onLookup={onLookup} />
       )}
     </div>
   );
@@ -246,20 +265,53 @@ function GrammarNote({ grammar }: Pick<Partial<Explanation>, "grammar">) {
 }
 
 /** 术语 + 说明的成对列表，句子模式的难点和翻译模式的选词都是这个形状。 */
-function TermRows({ items }: { items: UnknownRecord[] }) {
+function TermRows({
+  items,
+  streaming,
+  context,
+  onLookup,
+}: {
+  items: UnknownRecord[];
+  streaming: boolean;
+  context: string | null;
+  onLookup?: (text: string, context: string | null) => void;
+}) {
   return (
     <ul className="rows">
-      {items.map((item, i) => (
-        <li key={i}>
-          <span className="rows__term">{textValue(item.term)}</span>
-          <span className="rows__note">{textValue(item.note)}</span>
-        </li>
-      ))}
+      {items.map((item, i) => {
+        const term = textValue(item.term).trim();
+        return (
+          <li key={i}>
+            {onLookup && term ? (
+              <button
+                type="button"
+                className="rows__term rows__term--btn"
+                disabled={streaming}
+                title={`点击结合当前语境查询「${term}」`}
+                onClick={() => onLookup(term, context)}
+              >
+                {term}
+              </button>
+            ) : (
+              <span className="rows__term">{term}</span>
+            )}
+            <span className="rows__note">{textValue(item.note)}</span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-function SentenceBody({ grammar, translation, structure, keyPoints }: Partial<Explanation>) {
+function SentenceBody({
+  streaming,
+  sourceText,
+  onLookup,
+  grammar,
+  translation,
+  structure,
+  keyPoints,
+}: BodyProps) {
   const translationText = textValue(translation);
   const structureText = textValue(structure);
   const points = objectItems(keyPoints);
@@ -277,7 +329,14 @@ function SentenceBody({ grammar, translation, structure, keyPoints }: Partial<Ex
       {(structureText || points.length > 0) && (
         <Panel tone="accent" icon={<IconStructure />} title="语法解析">
           {structureText && <p className="card__grammar-issue">{structureText}</p>}
-          {points.length > 0 && <TermRows items={points} />}
+          {points.length > 0 && (
+            <TermRows
+              items={points}
+              streaming={streaming}
+              context={sourceText?.trim() || null}
+              onLookup={onLookup}
+            />
+          )}
         </Panel>
       )}
     </>
@@ -291,6 +350,7 @@ function SentenceBody({ grammar, translation, structure, keyPoints }: Partial<Ex
  */
 function TranslateBody({
   streaming,
+  onLookup,
   english,
   wordChoice,
   alternatives,
@@ -322,12 +382,27 @@ function TranslateBody({
       {choices.length > 0 && (
         <Panel tone="accent" icon={<IconKey />} title="选词解析">
           <div className="keygrid">
-            {choices.map((point, i) => (
-              <div key={i} className="keycard">
-                <p className="keycard__term">{textValue(point.term)}</p>
-                <p className="keycard__note">{textValue(point.note)}</p>
-              </div>
-            ))}
+            {choices.map((point, i) => {
+              const term = textValue(point.term).trim();
+              return (
+                <div key={i} className="keycard">
+                  {onLookup && term ? (
+                    <button
+                      type="button"
+                      className="keycard__term keycard__term--btn"
+                      disabled={streaming}
+                      title={`点击查询「${term}」`}
+                      onClick={() => onLookup(term, englishText.trim() || null)}
+                    >
+                      {term}
+                    </button>
+                  ) : (
+                    <p className="keycard__term">{term}</p>
+                  )}
+                  <p className="keycard__note">{textValue(point.note)}</p>
+                </div>
+              );
+            })}
           </div>
         </Panel>
       )}
@@ -363,6 +438,7 @@ function TranslateBody({
 
 function WordBody({
   streaming,
+  onLookup,
   grammar,
   phonetic,
   pos,
@@ -401,7 +477,21 @@ function WordBody({
           {collocationList.length > 0 && (
             <ul className="card__collocations">
               {collocationList.map((collocation, i) => (
-                <li key={i}>{collocation}</li>
+                <li key={i}>
+                  {onLookup ? (
+                    <button
+                      type="button"
+                      className="card__collocation-btn"
+                      disabled={streaming}
+                      title={`点击查询搭配「${collocation}」`}
+                      onClick={() => onLookup(collocation, null)}
+                    >
+                      {collocation}
+                    </button>
+                  ) : (
+                    collocation
+                  )}
+                </li>
               ))}
             </ul>
           )}

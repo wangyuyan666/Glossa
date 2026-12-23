@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 
 import * as api from "../lib/api";
-import { DEFAULT_CAPTURE_SHORTCUT, type Settings } from "../lib/types";
+import {
+  DEFAULT_CAPTURE_SHORTCUT,
+  DEFAULT_TOGGLE_SHORTCUT,
+  type Settings,
+} from "../lib/types";
 
 interface Props {
   shortcutEnabled: boolean;
   captureShortcut: string;
+  toggleShortcutEnabled: boolean;
+  toggleShortcut: string;
   savedShortcutEnabled: boolean | null;
   savedCaptureShortcut: string | null;
+  savedToggleShortcutEnabled: boolean | null;
+  savedToggleShortcut: string | null;
   /** 表单里当前的端口，可能还没保存 */
   port: number;
   /** 已落盘的端口。一键安装由 Rust 侧按落盘值生成 */
@@ -87,15 +95,19 @@ export function shortcutFromKeyEvent(e: KeyboardEvent): string | null {
 export function CaptureSection({
   shortcutEnabled,
   captureShortcut,
+  toggleShortcutEnabled,
+  toggleShortcut,
   savedShortcutEnabled,
   savedCaptureShortcut,
+  savedToggleShortcutEnabled,
+  savedToggleShortcut,
   port,
   savedPort,
   savedTick,
   onPatch,
 }: Props) {
   const [trusted, setTrusted] = useState<boolean | null>(null);
-  const [recording, setRecording] = useState(false);
+  const [recordingTarget, setRecordingTarget] = useState<"capture" | "toggle" | null>(null);
   const [hotkeyErr, setHotkeyErr] = useState<string | null>(null);
 
   const [hasPopclip, setHasPopclip] = useState<boolean | null>(null);
@@ -120,25 +132,29 @@ export function CaptureSection({
   useEffect(refreshPopclip, [refreshPopclip, savedPort]);
 
   useEffect(() => {
-    if (!recording) return;
+    if (!recordingTarget) return;
     const onKeyDown = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
       if (e.key === "Escape") {
-        setRecording(false);
+        setRecordingTarget(null);
         return;
       }
       const parsed = shortcutFromKeyEvent(e);
       if (parsed) {
-        onPatch({ captureShortcut: parsed });
-        setRecording(false);
+        onPatch(
+          recordingTarget === "capture"
+            ? { captureShortcut: parsed }
+            : { toggleShortcut: parsed },
+        );
+        setRecordingTarget(null);
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [recording, onPatch]);
+  }, [recordingTarget, onPatch]);
 
-  const toggleShortcut = async (enabled: boolean) => {
+  const toggleCapture = async (enabled: boolean) => {
     onPatch({ shortcutEnabled: enabled });
     // 只在用户主动打开开关时才触碰辅助功能权限；不打开就完全不申请。
     if (enabled) {
@@ -152,6 +168,10 @@ export function CaptureSection({
     savedShortcutEnabled !== null &&
     (savedShortcutEnabled !== shortcutEnabled ||
       savedCaptureShortcut !== captureShortcut);
+  const toggleDirty =
+    savedToggleShortcutEnabled !== null &&
+    (savedToggleShortcutEnabled !== toggleShortcutEnabled ||
+      savedToggleShortcut !== toggleShortcut);
 
   const install = async () => {
     try {
@@ -185,7 +205,7 @@ export function CaptureSection({
           <input
             type="checkbox"
             checked={shortcutEnabled}
-            onChange={(e) => void toggleShortcut(e.target.checked)}
+            onChange={(e) => void toggleCapture(e.target.checked)}
           />
           <span>启用全局快捷键取词（打开时申请辅助功能权限）</span>
         </label>
@@ -196,16 +216,20 @@ export function CaptureSection({
               <span className="settings-capture-label">取词快捷键</span>
               <button
                 type="button"
-                className={`settings-shortcut-btn${recording ? " is-recording" : ""}`}
-                onClick={() => setRecording((v) => !v)}
+                className={`settings-shortcut-btn${recordingTarget === "capture" ? " is-recording" : ""}`}
+                onClick={() =>
+                  setRecordingTarget((v) => (v === "capture" ? null : "capture"))
+                }
               >
-                {recording ? "请按下组合键（Esc 取消）" : formatShortcut(captureShortcut)}
+                {recordingTarget === "capture"
+                  ? "请按下组合键（Esc 取消）"
+                  : formatShortcut(captureShortcut)}
               </button>
               {captureShortcut !== DEFAULT_CAPTURE_SHORTCUT && (
                 <button
                   type="button"
                   onClick={() => {
-                    setRecording(false);
+                    setRecordingTarget(null);
                     onPatch({ captureShortcut: DEFAULT_CAPTURE_SHORTCUT });
                   }}
                 >
@@ -238,6 +262,62 @@ export function CaptureSection({
             )}
 
             {hotkeyErr && <p className="status status--fail">{hotkeyErr}</p>}
+          </div>
+        )}
+      </section>
+
+      <section className="settings-card">
+        <h2>全局唤出主窗口</h2>
+        <p className="muted">
+          随时呼出主窗口并聚焦查询框（方便手动查词或中译英），再次按下或按 Esc 隐藏并切回原应用。无需辅助功能权限。
+        </p>
+
+        <label className="settings-capture-toggle">
+          <input
+            type="checkbox"
+            checked={toggleShortcutEnabled}
+            onChange={(e) => onPatch({ toggleShortcutEnabled: e.target.checked })}
+          />
+          <span>启用全局唤出 / 隐藏主窗口快捷键</span>
+        </label>
+
+        {toggleShortcutEnabled && (
+          <div className="settings-capture-box">
+            <div className="settings-capture-row">
+              <span className="settings-capture-label">唤出快捷键</span>
+              <button
+                type="button"
+                className={`settings-shortcut-btn${recordingTarget === "toggle" ? " is-recording" : ""}`}
+                onClick={() =>
+                  setRecordingTarget((v) => (v === "toggle" ? null : "toggle"))
+                }
+              >
+                {recordingTarget === "toggle"
+                  ? "请按下组合键（Esc 取消）"
+                  : formatShortcut(toggleShortcut)}
+              </button>
+              {toggleShortcut !== DEFAULT_TOGGLE_SHORTCUT && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecordingTarget(null);
+                    onPatch({ toggleShortcut: DEFAULT_TOGGLE_SHORTCUT });
+                  }}
+                >
+                  恢复默认
+                </button>
+              )}
+            </div>
+
+            {toggleDirty && (
+              <p className="status status--fail">
+                唤出快捷键尚未保存，请点底部「保存」后生效。
+              </p>
+            )}
+
+            {hotkeyErr && !shortcutEnabled && (
+              <p className="status status--fail">{hotkeyErr}</p>
+            )}
           </div>
         )}
       </section>

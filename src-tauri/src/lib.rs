@@ -14,6 +14,8 @@ mod templates;
 mod windows;
 
 use serde::Serialize;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 use config::{Provider, Role, Settings};
@@ -866,6 +868,42 @@ fn dismiss_main(app: AppHandle) -> Result<(), String> {
 
 // ---------------------------------------------------------------- 入口
 
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let toggle = MenuItem::with_id(app, "tray_toggle", "显示 / 隐藏 Glossa", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "tray_settings", "设置…", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "tray_quit", "退出 Glossa", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&toggle, &settings, &sep, &quit])?;
+
+    let mut builder = TrayIconBuilder::with_id("main-tray")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .tooltip("Glossa")
+        .icon_as_template(true)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "tray_toggle" => {
+                let _ = windows::toggle_main(app);
+            }
+            "tray_settings" => {
+                let _ = windows::show_settings(app);
+            }
+            "tray_quit" => {
+                speech::shutdown(app);
+                app.exit(0);
+            }
+            _ => {}
+        });
+
+    if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon.png")) {
+        builder = builder.icon(icon);
+    } else if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -888,6 +926,10 @@ pub fn run() {
 
             if let Err(e) = capture::sync_shortcut(&handle, &settings) {
                 eprintln!("[capture] 启动时注册全局快捷键失败: {e}");
+            }
+
+            if let Err(e) = setup_tray(&handle) {
+                eprintln!("[tray] 创建菜单栏图标失败: {e}");
             }
 
             // setup 在 AppKit 主线程执行。必须在任何窗口 show 之前同步补：先显示再异步排队，

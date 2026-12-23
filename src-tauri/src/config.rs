@@ -23,6 +23,17 @@ pub enum Protocol {
     Anthropic,
 }
 
+/// 点击卡片内的常见搭配 / 语法难点 / 选词时的链式查询行为。
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ChainLookupMode {
+    /// 在当前会话的追问区继续提问（默认，保留当前释义与对话上下文）。
+    #[default]
+    FollowUp,
+    /// 发起一条全新的独立查询。
+    NewLookup,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Provider {
@@ -124,9 +135,20 @@ pub struct Settings {
     #[serde(default = "default_capture_shortcut")]
     pub capture_shortcut: String,
 
+    /// 是否启用全局唤出/隐藏主窗口快捷键（方便随时手动查词或中译英）。
+    #[serde(default)]
+    pub toggle_shortcut_enabled: bool,
+    /// 全局唤出主窗口快捷键，默认 `CommandOrControl+Shift+G`（macOS 上即 ⌘⇧G）。
+    #[serde(default = "default_toggle_shortcut")]
+    pub toggle_shortcut: String,
+
     /// 欧路词典生词本同步配置（可选）。
     #[serde(default)]
     pub eudic: EudicConfig,
+
+    /// 链式查询方式：默认在当前会话继续提问，也可切换为新建查询。
+    #[serde(default)]
+    pub chain_lookup_mode: ChainLookupMode,
 }
 
 fn default_port() -> u16 {
@@ -139,6 +161,10 @@ fn default_speech_rate() -> f32 {
 
 fn default_capture_shortcut() -> String {
     crate::capture::DEFAULT_SHORTCUT.to_string()
+}
+
+fn default_toggle_shortcut() -> String {
+    crate::capture::DEFAULT_TOGGLE_SHORTCUT.to_string()
 }
 
 /// 语速的可用区间。再慢会一个词一个词地拖，再快就听不清了，都不是「能用」的范围。
@@ -167,7 +193,10 @@ impl Default for Settings {
             speech_rate: default_speech_rate(),
             shortcut_enabled: false,
             capture_shortcut: default_capture_shortcut(),
+            toggle_shortcut_enabled: false,
+            toggle_shortcut: default_toggle_shortcut(),
             eudic: EudicConfig::default(),
+            chain_lookup_mode: ChainLookupMode::default(),
         }
     }
 }
@@ -279,6 +308,12 @@ fn sanitize(mut settings: Settings) -> Settings {
         settings.capture_shortcut = default_capture_shortcut();
     } else {
         settings.capture_shortcut = settings.capture_shortcut.trim().to_string();
+    }
+
+    if settings.toggle_shortcut.trim().is_empty() {
+        settings.toggle_shortcut = default_toggle_shortcut();
+    } else {
+        settings.toggle_shortcut = settings.toggle_shortcut.trim().to_string();
     }
 
     settings.eudic.token = settings.eudic.token.trim().to_string();
@@ -394,7 +429,13 @@ mod tests {
         assert_eq!(settings.providers[0].max_tokens_or(4000), 4000);
         assert!(!settings.shortcut_enabled);
         assert_eq!(settings.capture_shortcut, crate::capture::DEFAULT_SHORTCUT);
+        assert!(!settings.toggle_shortcut_enabled);
+        assert_eq!(
+            settings.toggle_shortcut,
+            crate::capture::DEFAULT_TOGGLE_SHORTCUT
+        );
         assert_eq!(settings.eudic, EudicConfig::default());
+        assert_eq!(settings.chain_lookup_mode, ChainLookupMode::FollowUp);
     }
 
     #[test]

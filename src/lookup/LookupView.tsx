@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import * as api from "../lib/api";
+import * as speech from "../lib/speech";
 import {
   IconBookPlus,
   IconRefresh,
@@ -30,6 +31,8 @@ interface Props {
   lookup: ReturnType<typeof useLookup>;
   /** 是否已在设置中配置欧路词典（Token + 生词本 ID 均非空）。 */
   eudicConfigured?: boolean;
+  /** 链式查词回调（点击搭配、难点、选词时触发）。 */
+  onChainLookup?: (text: string, context: string | null) => void;
   /** 还没发起任何查询时显示的引导文案，两个窗口各说各的。 */
   idleHint: string;
 }
@@ -59,7 +62,12 @@ type EudicState =
   | { kind: "done" }
   | { kind: "error"; message: string };
 
-export function LookupView({ lookup, eudicConfigured = false, idleHint }: Props) {
+export function LookupView({
+  lookup,
+  eudicConfigured = false,
+  onChainLookup,
+  idleHint,
+}: Props) {
   const {
     word,
     context,
@@ -136,6 +144,38 @@ export function LookupView({ lookup, eudicConfigured = false, idleHint }: Props)
     }
   };
 
+  // 结果页纯键盘流快捷键：⌘D 收藏、⌘E 加入欧路、⌘R 重新生成、⌘P 朗读原文。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      if (phase !== "ready") return;
+      const key = e.key.toLowerCase();
+      if (key === "d") {
+        e.preventDefault();
+        toggleStar();
+      } else if (key === "e" && eudicConfigured && eudicWord) {
+        e.preventDefault();
+        void addToEudic();
+      } else if (key === "r") {
+        e.preventDefault();
+        retry();
+      } else if (key === "p") {
+        const speakText =
+          displayMode === "translate"
+            ? eudicWord
+            : displayMode === "word" || displayMode === "sentence"
+              ? (word ?? "")
+              : "";
+        if (speakText) {
+          e.preventDefault();
+          void speech.speak(`shortcut:${speakText}`, speakText).catch(() => {});
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phase, toggleStar, retry, eudicConfigured, eudicWord, displayMode, word, eudicState.kind]);
+
   return (
     <div className="lookup" ref={bodyRef}>
       {phase === "idle" && <p className="lookup__hint">{idleHint}</p>}
@@ -148,14 +188,14 @@ export function LookupView({ lookup, eudicConfigured = false, idleHint }: Props)
           {/* 单词和句子都是选中原文本身要念的；翻译模式的原文不是英文，念了没用。
               等 mode 到了再挂喇叭，免得先冒出来又缩回去。 */}
           {(displayMode === "word" || displayMode === "sentence") && (
-            <SpeakButton text={word} label="朗读原文" />
+            <SpeakButton text={word} label="朗读原文 ⌘P" />
           )}
           {phase === "ready" && (
             <>
               <button
                 type="button"
                 className={`speak${starred ? " speak--star" : ""}`}
-                title={starred ? "移出生词本" : "加入生词本"}
+                title={starred ? "移出生词本 ⌘D" : "加入生词本 ⌘D"}
                 aria-label={starred ? "移出生词本" : "加入生词本"}
                 aria-pressed={starred}
                 onClick={toggleStar}
@@ -168,8 +208,8 @@ export function LookupView({ lookup, eudicConfigured = false, idleHint }: Props)
                   className={`speak${syncedToEudic ? " speak--ok" : ""}`}
                   title={
                     syncedToEudic
-                      ? "已添加到欧路词典生词本（点击可再次同步）"
-                      : "添加到欧路词典生词本"
+                      ? "已添加到欧路词典生词本（点击或按 ⌘E 可再次同步）"
+                      : "添加到欧路词典生词本 ⌘E"
                   }
                   aria-label={
                     syncedToEudic
@@ -189,7 +229,7 @@ export function LookupView({ lookup, eudicConfigured = false, idleHint }: Props)
               <button
                 type="button"
                 className="speak"
-                title="重新生成"
+                title="重新生成 ⌘R"
                 aria-label="重新生成"
                 onClick={retry}
               >
@@ -250,8 +290,10 @@ export function LookupView({ lookup, eudicConfigured = false, idleHint }: Props)
         (phase === "explaining" || phase === "ready") && (
           <ExplanationCard
             explanation={explanation}
-            streaming={phase === "explaining"}
+            streaming={phase === "explaining" || answering !== null}
             raw={raw}
+            sourceText={word}
+            onLookup={onChainLookup}
           />
         )
       )}
