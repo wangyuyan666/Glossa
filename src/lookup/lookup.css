@@ -559,8 +559,9 @@
 
 .askbox__send {
   flex: none;
-  height: 36px;
+  height: var(--control-h-lg);
   padding: 0 16px;
+  line-height: 1;
 }
 
 .askbox__hint {

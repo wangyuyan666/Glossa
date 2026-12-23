@@ -200,7 +200,7 @@
   grid-template-columns: 90px minmax(0, 300px);
 }
 
-/* 下拉 + 刷新 + 试听。下拉吃掉剩余宽度，两个按钮定宽贴在右边 */
+/* 下拉 + 刷新 + 试听。三者统一 34px 等高，彻底避免图标按钮比下拉框矮一截 */
 .voice-field {
   display: flex;
   align-items: center;
@@ -212,13 +212,25 @@
   min-width: 0;
 }
 
-.voice-field button {
-  flex: none;
+.voice-field select,
+.voice-field input {
+  height: var(--control-h);
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
-/* 只有图标的那个按钮不要按文字按钮的左右内边距，否则是个空荡荡的长条 */
+.voice-field button {
+  flex: none;
+  height: var(--control-h);
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* 只有图标的那个按钮做成正方形，和旁边下拉框等高 */
 .voice-field button:has(> .icon:only-child) {
-  padding: 6px 8px;
+  width: var(--control-h);
+  padding: 0;
 }
 
 /**
@@ -232,7 +244,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 34px;
+  min-height: var(--control-h);
 }
 
 .speech-rate input[type="range"] {
@@ -364,6 +376,14 @@
   flex: 1 1 auto;
 }
 
+/* 设置页所有单行表单输入框/下拉统一使用 --control-h，避免相邻控件差 1-2px */
+.settings-card input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.provider__name),
+.settings-card select {
+  height: var(--control-h);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
 .settings-model-combobox > input {
   width: 100%;
 }
@@ -420,8 +440,10 @@
 
 .settings-model-actions button {
   white-space: nowrap;
-  padding: 6px 9px;
-  font-size: 12px;
+  height: var(--control-h);
+  padding: 0 10px;
+  font-size: 12.5px;
+  line-height: 1;
 }
 
 .settings-model-status {
@@ -635,8 +657,10 @@
 }
 
 .template button {
-  padding: 2px 8px;
+  height: var(--control-h-sm);
+  padding: 0 9px;
   font-size: 12px;
+  line-height: 1;
 }
 
 .editor {
@@ -747,6 +771,14 @@
   font-size: 12.5px;
 }
 
+.path-field button {
+  flex: none;
+  height: var(--control-h);
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 1;
+}
+
 /* 明文存 API key 这件事必须看得见，所以给足底色，不只是一条左边框 */
 .warn {
   width: 100%;
@@ -809,6 +841,14 @@
   color: var(--fg-muted);
 }
 
+.settings-capture-row button,
+.settings-card > button:not(.add-provider) {
+  height: var(--control-h);
+  padding: 0 14px;
+  font-size: 13px;
+  line-height: 1;
+}
+
 .settings-shortcut-btn {
   min-width: 120px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -865,6 +905,13 @@
   gap: 8px;
 }
 
+.settings-backup-actions button {
+  height: var(--control-h);
+  padding: 0 14px;
+  font-size: 13px;
+  line-height: 1;
+}
+
 /* ---- 底部操作条 ---- */
 
 /* 常驻底部：设置项多了之后，保存按钮不能滚到看不见的地方 */
@@ -873,10 +920,18 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 10px;
   padding: 12px 24px;
   border-top: 1px solid var(--border);
   background: var(--bg);
+}
+
+.settings__footer button {
+  height: var(--control-h);
+  min-width: 72px;
+  padding: 0 16px;
+  font-size: 13.5px;
+  line-height: 1;
 }
 
 .settings__footer > :first-child {
