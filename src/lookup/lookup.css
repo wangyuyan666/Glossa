@@ -69,6 +69,33 @@
   word-break: break-word;
 }
 
+.lookup__error-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 原句上下文：紧跟标题，用柔和底色和高亮标出当前词 */
+.result__context {
+  margin: -4px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--border-strong);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--bg-sunken);
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.result__context-mark {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* ---- 释义卡片 ---- */
 
 .card {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 
 import * as api from "../lib/api";
@@ -22,6 +22,7 @@ export function Main() {
   const [input, setInput] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [configured, setConfigured] = useState(true);
+  const queryInputRef = useRef<HTMLInputElement>(null);
 
   // 收起状态只是窗口布局偏好，没必要走后端 settings，放 localStorage 就够。
   const [collapsed, setCollapsed] = useState(
@@ -32,12 +33,37 @@ export function Main() {
     localStorage.setItem(COLLAPSED_KEY, collapsed ? "1" : "0");
   }, [collapsed]);
 
-  // ⌘\ 开关侧栏，和按钮 title 上标的一致。
+  // 主窗口全局快捷键：
+  // - ⌘\ 开关侧栏
+  // - ⌘, 打开设置（macOS 标配）
+  // - ⌘L 聚焦顶部查询框
+  // - Esc 隐藏主窗口并把焦点交回刚才取词的原应用
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
         e.preventDefault();
         setCollapsed((v) => !v);
+      } else if (e.metaKey && e.key === ",") {
+        e.preventDefault();
+        void api.openSettings();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "l") {
+        e.preventDefault();
+        queryInputRef.current?.focus();
+        queryInputRef.current?.select();
+      } else if (e.key === "Escape") {
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement
+        ) {
+          if (active.value.trim()) {
+            active.blur();
+            return;
+          }
+        }
+        e.preventDefault();
+        void api.dismissMain();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -141,6 +167,7 @@ export function Main() {
           <div className="field">
             <IconSearch className="field__icon" />
             <input
+              ref={queryInputRef}
               value={input}
               placeholder="输入单词、短语或整句，回车查询"
               autoFocus
@@ -173,7 +200,7 @@ export function Main() {
         <div className="surface workspace__result">
           <LookupView
             lookup={lookup}
-            idleHint="在上方输入要查的词或句子，或在任意 app 里划词用 PopClip 触发。"
+            idleHint="在上方输入要查的词或句子，或在其他 app 里划词后按取词快捷键 / 用 PopClip 触发。"
           />
         </div>
 

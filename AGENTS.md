@@ -14,49 +14,41 @@ macOS 上的 LLM 英语学习工具：跨 app 划词 → 主窗口给释义 → 
 | --- | --- | --- | --- |
 | 阶段一 | PopClip → 本地 HTTP 端口 | 否 | 已实现 |
 | 阶段一补 | PopClip 扩展一键安装 | 否 | 已实现 |
-| 阶段二 | 全局快捷键 + Accessibility API 取词 | 是 | **TODO** |
+| 阶段二 | 全局快捷键 + Accessibility API 取词 | 是 | 已实现 |
 
-阶段一只为验证「划词 → 释义 → 追问」这套交互，取词层是借来的，随时可换。因此：
+两条取词路径**并存**，不互斥——PopClip 要点条上的图标，快捷键要按键，同一次选词不可能都触发。快捷键路径能拿到上下文，PopClip 路径作为无权限时的降级。两条路径统一产出 `LookupPayload { text, context }`，交由 `windows::present` 唤起主窗口，并记录触发前的前台应用 PID 供 `Esc` 退回。
 
-- 取词层与其余部分的唯一接口是 `POST /lookup`（`server.rs`），换实现不该动到 UI 与 LLM 层。
-- `LookupPayload.context` 字段现在恒为 `None`，但**链路已经全程打通**（server → lookup 事件 → `explain` 命令 → 提示词）。阶段二只需把它填上。
-- 提示词里已经分了「有上下文」与「无上下文」两套措辞（`prompts.rs`）。
-
-## 阶段二 TODO：快捷键取词
-
-两条取词路径**并存**，不互斥——PopClip 要点条上的图标，快捷键要按键，同一次选词不可能都触发。快捷键路径能拿到上下文，PopClip 路径作为无权限时的降级。
-
-计划中的模块：
+## 阶段二：快捷键取词
 
 ```
 src-tauri/src/capture/
-  mod.rs         AX 优先，Cmd+C 兜底，统一返回 Selection{ text, context }
-  ax.rs          kAXSelectedTextAttribute / kAXValue / kAXSelectedTextRange
-  clipboard.rs   Cmd+C 兜底：存旧剪贴板 → CGEventPost → 读 → 还原
-  permission.rs  AXIsProcessTrustedWithOptions + 跳系统设置面板
-  context.rs     从整段文本切前后文（纯函数，可单测）
+  mod.rs         全局快捷键注册、前台 app 识别/恢复、AX 优先 + Cmd+C 兜底
+  ax.rs          AXSelectedText + AXStringForRange（局部窗口优先）/ AXValue（限长回退）
+  clipboard.rs   Cmd+C 兜底：独立 CGEventSource 发送，备份并还原原剪贴板
+  permission.rs  AXIsProcessTrusted / AXIsProcessTrustedWithOptions + 跳系统设置面板
+  context.rs     UTF-16 range 安全映射与句界前后文截取（纯函数，有单测）
 ```
 
-默认快捷键 `⌘⇧E`，设置里可改。开关默认关闭，**打开时才申请辅助功能权限**——不打开就完全不碰权限。
+默认快捷键 `⌘⇧E`（`CommandOrControl+Shift+E`），设置里可改。开关默认关闭，**打开时才申请辅助功能权限**——不打开就完全不碰权限。
 
-已经踩明白、别再重新推一遍的坑：
+实现中踩明白的要点：
 
-- **AX 的 range 是 UTF-16 code unit 索引**，Rust `String` 是 UTF-8。直接拿 range 当字节偏移切，中英混排必然切在字符中间 panic。要先转 `Vec<u16>` 再切回来。
-- **取词必须在唤起主窗口之前**。先显示窗口会让 Glossa 变成前台 app，接着读 AX 就读到我们自己的窗口了。
-- **前台 app 是 Glossa 自己时要跳过**（用户在主窗口里手滑按了快捷键）。
-- **`RegisterEventHotKey` 优先级低**，被系统或其他 app 占用时注册会失败。必须在设置页明确报错，静默失败会让用户以为取词坏了。
-- **TCC 权限按二进制路径 + 签名记账**。`tauri dev` 跑的是 `target/debug/Glossa` 裸二进制而非 `.app` bundle，每次改 Rust 重编都换了二进制，授权可能失效或反复要权限。AX 相关功能要在 `npm run tauri build` 的产物上验证。这和 deep link 那个坑是同一类问题。
-- 权限只需要**辅助功能**一个。CGEventTap 监听选区还要额外的**输入监控**权限，两次授权流程会明显拉高流失——这也是选快捷键而非选区监听的原因之一。
+- **AX 的 range 是 UTF-16 code unit 索引**，Rust `String` 是 UTF-8。必须按字符的 `len_utf16()` 映射到合法 UTF-8 字符边界（含 emoji 代理对对齐），绝不直接拿 range 当字节偏移切片。
+- **上下文优先走 `AXStringForRange` 局部窗口**（选区前后各 220 个 UTF-16 code unit），不支持时再回退到带长度上限（100K）的 `AXValue`，避免大文件整篇拷贝卡顿；同时给目标 app 设 `AXManualAccessibility = true` 提高 Electron / Chrome 的命中率。
+- **取词必须在唤起主窗口之前**，且前台 app 是 Glossa 自己时跳过。
+- **后台线程调 Objective-C 必须包 `objc2::rc::autoreleasepool`**（`NSPasteboard` / `NSWorkspace` / `NSRunningApplication`），否则每次取词都会泄漏 autoreleased 对象。
+- **`Cmd+C` 兜底必须用 `CGEventSourceCreate(kCGEventSourceStatePrivate)` 隔离事件源**，否则用户刚按完 `⌘⇧E` 还没松开 `Shift` 时会被物理修饰键污染成 `⌘⇧C`（Chrome 里会打开 DevTools）。
+- **`RegisterEventHotKey`（经 `tauri-plugin-global-shortcut`）冲突时会失败**。`save_settings` 先校验并注册新快捷键，失败时恢复旧快捷键、不覆盖磁盘并在设置页明确报错。
+- 权限只需要**辅助功能**一个（不需要输入监控）。
 
-上下文能力是**尽力而为**：Electron / Chrome 系 app 的 AX 实现参差，`kAXValue` 经常拿不到整段文本；Cmd+C 兜底路径永远拿不到上下文（剪贴板里只有选中内容）。这些情况降级成 `context: None` 即可，提示词本来就分了两套。
-
-参考实现：[`yetone/get-selected-text`](https://github.com/yetone/get-selected-text)（Rust，只取词不取上下文）。
+上下文能力是**尽力而为**：Electron / Chrome / PDF 等应用的 AX 实现参差，拿不到上下文或走 Cmd+C 兜底时降级成 `context: None`，提示词本来就分了两套。
 
 ## 目录
 
 ```
 src-tauri/src/
   lib.rs          Tauri Builder、全部 #[tauri::command]、流式事件的编排
+  capture/        阶段二全局快捷键、AX 与剪贴板取词、上下文截取、权限与前台 app 恢复
   history.rs      查询历史（SQLite）
   templates.rs    提示词模板：统一释义正文、变量渲染、静态检查
   prompts.rs      拼首轮用户消息、定义三类实测样例
@@ -355,17 +347,11 @@ curl -X POST http://127.0.0.1:8765/lookup \
   --data-urlencode "context=She had to take on more responsibility."
 ```
 
-### 什么时候 dev 不够用
+### 开发调试与 TCC 权限
 
-阶段一整套功能都能在 `tauri dev` 下验完——取词走 PopClip + 本地 HTTP，完全不碰系统权限。
-
-阶段二 `capture/` 落地后不成立了：`tauri dev` 跑的是 `target/debug/Glossa` 裸二进制，TCC 对未签名/ad-hoc 二进制按**路径 + cdhash** 记账，每次改 Rust 重编 hash 就变、辅助功能授权随之失效（详见上面 AX 那节的坑列表）。分三层处理：
-
-1. **纯逻辑走 `cargo test`** — UTF-16 range 切片、`context.rs` 的前后文截取都是纯函数，不需要真机权限，别为了跑它们去 build。
-2. **AX 真机行为在 `npm run tauri build` 产物上验** — 产物 `.app` 放固定路径（`/Applications` 或一个不会挪的目录）再授权，之后反复启动都算同一个 app。不要在 `target/debug/` 里授权。
-3. **反复要权限烦到不行时才上签名** — 正常签名的 app 按 designated requirement（签名 identity + bundle id）记账，重编重签后授权保留。搞一个自签名 code signing 证书，给 dev 产物签固定 identity + 固定 bundle id。
-
-配套细节：重新授权前先去系统设置 → 隐私与安全性 → 辅助功能把旧条目**删掉再重加**。陈旧条目会出现「勾是勾着的但权限没生效」，这个状态极易误判成取词代码写错了。
+- **纯逻辑走 `cargo test`**：UTF-16 range 切片、`context.rs` 的前后文截取都是纯函数，直接跑单测。
+- **`tauri dev` 下通常也能直接测 AX**：当启动 `npm run tauri dev` 的终端 / IDE 本身已获得辅助功能权限时，macOS TCC 会把权限继承给子进程，开发期直接就能验证 AX 取词。
+- **验证独立授权弹窗与持久化**时再测 `npm run tauri build` 产出的 `.app`（脱离终端独立启动）。若遇到旧条目「勾着但权限不生效」，在「系统设置 → 隐私与安全性 → 辅助功能」里删掉旧条目再重新添加即可。
 
 ## 尚未实现
 

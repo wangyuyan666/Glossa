@@ -8,23 +8,21 @@ macOS 上的 LLM 英语学习工具。在任意 app 里划中不认识的词，�
 
 和普通词典的区别在于上下文：词典给的是这个词的全部义项，Glossa 给的是「这句话里它是什么意思」。
 
-> 当前是**阶段一**。取词层借用 PopClip，因此拿不到选中词的上下文，释义会降级为「最常见义项」。真正的上下文能力在阶段二自建取词层后落地，见 [路线图](#路线图)。
+支持**全局快捷键 + Accessibility API 原生取词**（可带出所在原句作为上下文），同时也保留 PopClip 扩展作为无权限时的备选方案。
 
 ## In English
 
-Glossa is an LLM-powered English learning tool for macOS. Select an unfamiliar word in any app and it explains what that word means **in that sentence** — not the dictionary's full list of senses. Ask follow-ups in the same window; everything you look up stays in your history.
+Glossa is an LLM-powered English learning tool for macOS. Select an unfamiliar word in any app, press the capture shortcut (default `⌘⇧E`), and it explains what that word means **in that sentence** — not the dictionary's full list of senses. Ask follow-ups in the same window, and press `Esc` to return to the previous app; everything you look up stays in your history.
 
 Bring your own model: any OpenAI-compatible endpoint (OpenAI, DeepSeek, OpenRouter, Groq, Ollama, LM Studio…) or Anthropic. There is no backend of ours — requests go straight to the endpoint you configure. Note that keys are stored **in plaintext** JSON under `~/Library/Application Support/Glossa/`, chmod `0600`; see 安全说明 below before you paste in a key with a large quota.
-
-> **Stage one.** Text selection currently rides on [PopClip](https://www.popclip.app/), which hands over the selected word without its surrounding sentence — so explanations fall back to the most common sense. Real context arrives in stage two with a native selection layer.
 
 The rest of this README is in Chinese.
 
 ## 环境要求
 
 - macOS
-- [PopClip](https://www.popclip.app/)（阶段一的取词层）
 - Node.js 20+、Rust 1.85+
+- [PopClip](https://www.popclip.app/)（可选，作为无辅助功能权限时的降级取词方式）
 
 ## 运行
 
@@ -76,11 +74,21 @@ http://127.0.0.1:1234/v1       # LM Studio
 - **释义** — 划词后出释义。走结构化输出，求快求便宜，用小模型即可
 - **对话** — 追问时使用，求强
 
-## 配置 PopClip 取词
+## 配置取词
+
+### 方式一：全局快捷键取词（推荐，支持上下文）
+
+设置窗口 → **取词** → 勾选「启用全局快捷键取词」→ 点底部「保存」。
+
+- 开关默认关闭，**打开时才申请辅助功能权限**；若未授权，可点「打开系统设置」在「隐私与安全性 → 辅助功能」中勾选 Glossa。
+- 默认快捷键 `⌘⇧E`，可在设置页点击录制自定义组合键；若与系统或其他应用冲突会明确报错。
+- 在任意 app 里选中内容后按快捷键，Glossa 会通过 Accessibility API 读取选中文本与所在原句（不支持 AX 的应用自动降级为 `Cmd+C` 剪贴板取词并还原原剪贴板），唤起主窗口并在标题下方高亮展示原句；看完按 `Esc` 隐藏主窗口并切回原应用。
+
+### 方式二：PopClip 扩展（备选）
 
 设置窗口 → **取词** → 点「安装到 PopClip」。Glossa 会生成扩展并交给 PopClip，在它弹出的确认框里点安装即可。
 
-安装后：在任意 app 里选中英文 → PopClip 条上点 Glossa 图标 → 主窗口唤起并开始查询。
+安装后：在任意 app 里选中英文 → PopClip 条上点 Glossa 图标 → 主窗口唤起并开始查询（PopClip 路径拿不到上下文）。
 
 ### 没反应的排查
 
@@ -168,7 +176,13 @@ SQLite。这是**历史流水**不是词表：同一个词查两次记两条。
 
 | 键 | 作用 |
 | --- | --- |
+| `⌘⇧E`（默认，可自定义） | 全局跨应用划词查询（需在设置中开启） |
+| `Esc` | 隐藏主窗口并切回触发取词前的原应用 |
 | `Enter` | 查询 / 发送追问 |
+| `⌘L` | 聚焦顶部查询框 |
+| `⌘K` | 聚焦侧栏历史搜索框 |
+| `⌘\` | 展开 / 收起历史侧栏 |
+| `⌘,` | 打开设置窗口 |
 
 ## 安全说明
 
@@ -184,21 +198,16 @@ API key 以**明文** JSON 保存在：
 
 ## 已知限制
 
-- **阶段一拿不到上下文**。PopClip 只传选中的那几个词，不提供所在语句，也不提供来源 app。释义因此退化成常见义项。
-- 依赖 PopClip（付费软件）。
-- 没有生词本和复习，查过的词不落库。
+- 上下文能力依赖目标应用的 Accessibility 支持：部分 Electron / PDF / Canvas 应用拿不到整句时会降级为无上下文释义；PopClip 路径也拿不到上下文。
 - 改取词端口后需重启 Glossa。
 - 发音是系统合成音，单词的读法不如词典的真人录音准。
+- 生词本、复习（FSRS）、本地词典即时层与结果缓存尚未实现。
 
 ## 路线图
 
-**阶段二：自建取词层**
-
-用 Accessibility API 取 `kAXSelectedTextAttribute`，失败时降级为模拟 `Cmd+C`；同时读 `kAXValue` + `kAXSelectedTextRange`，从整段文本里切出选中词前后各若干字符作为上下文。届时去掉 PopClip 依赖，释义才真正变成「此处含义」。
-
-参考实现：[`yetone/get-selected-text`](https://github.com/yetone/get-selected-text)（Rust）。
-
-**之后**：生词本 + FSRS 复习（考原句填空，不是孤立单词）、本地词典做即时层、结果缓存。
+- ~~阶段一：PopClip 取词 + 统一三模式释义 + 多轮追问 + 历史记录 + 离线发音~~（已完成）
+- ~~阶段二：全局快捷键 + Accessibility API 原生取词（带上下文）+ `Esc` 切回原应用~~（已完成）
+- **接下来**：生词本（收藏）+ 历史查词次数提示 → FSRS 复习（考原句填空，不是孤立单词）→ 本地词典做即时层、结果缓存。
 
 ## 开发
 

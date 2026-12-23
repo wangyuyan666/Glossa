@@ -30,6 +30,9 @@ tauri-plugin-opener = "2"
 # 本地 HTTP 端口和常驻窗口都要求单实例；否则第二个 dev 进程端口失败但窗口仍会打开，
 # 两套一模一样的窗口会让行为与日志对不上。
 tauri-plugin-single-instance = "2"
+# 阶段二：全局快捷键取词（macOS 底层走 RegisterEventHotKey，冲突时会明确报错）。
+# 锁在 2.2.x：2.4+ 要求 Rust 1.90+ 且会顺带把 tauri 升到要求 Rust 1.92 的版本。
+tauri-plugin-global-shortcut = "~2.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

@@ -106,6 +106,13 @@ pub struct Settings {
     /// 朗读语速，1.0 是正常速度。学英语常用 0.8 上下，所以做成可调而不是写死。
     #[serde(default = "default_speech_rate")]
     pub speech_rate: f32,
+
+    /// 是否启用全局快捷键取词（阶段二）。默认关闭，打开时才申请辅助功能权限。
+    #[serde(default)]
+    pub shortcut_enabled: bool,
+    /// 全局取词快捷键，默认 `CommandOrControl+Shift+E`（macOS 上即 ⌘⇧E）。
+    #[serde(default = "default_capture_shortcut")]
+    pub capture_shortcut: String,
 }
 
 fn default_port() -> u16 {
@@ -114,6 +121,10 @@ fn default_port() -> u16 {
 
 fn default_speech_rate() -> f32 {
     1.0
+}
+
+fn default_capture_shortcut() -> String {
+    crate::capture::DEFAULT_SHORTCUT.to_string()
 }
 
 /// 语速的可用区间。再慢会一个词一个词地拖，再快就听不清了，都不是「能用」的范围。
@@ -140,6 +151,8 @@ impl Default for Settings {
             active_chat: None,
             voice: None,
             speech_rate: default_speech_rate(),
+            shortcut_enabled: false,
+            capture_shortcut: default_capture_shortcut(),
         }
     }
 }
@@ -246,6 +259,12 @@ fn sanitize(mut settings: Settings) -> Settings {
     };
     // 空串挑不到任何嗓子，等同于没选，别让它变成一个选不掉的坏值。
     settings.voice = settings.voice.filter(|name| !name.trim().is_empty());
+
+    if settings.capture_shortcut.trim().is_empty() {
+        settings.capture_shortcut = default_capture_shortcut();
+    } else {
+        settings.capture_shortcut = settings.capture_shortcut.trim().to_string();
+    }
 
     let builtin_ids: Vec<&str> = TemplateKind::ALL
         .iter()
@@ -355,6 +374,8 @@ mod tests {
         let settings: Settings = serde_json::from_str(raw).unwrap();
         assert_eq!(settings.providers[0].max_tokens, None);
         assert_eq!(settings.providers[0].max_tokens_or(4000), 4000);
+        assert!(!settings.shortcut_enabled);
+        assert_eq!(settings.capture_shortcut, crate::capture::DEFAULT_SHORTCUT);
     }
 
     #[test]

@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import * as api from "../lib/api";
+import { IconRefresh } from "../ui/icons";
 import {
   detectedMode,
   ExplanationCard,
@@ -31,8 +32,22 @@ interface Props {
  * 只负责渲染，状态全在 useLookup 里；输入框由各窗口自己摆，因为弹窗贴底、
  * 主窗口在顶部，位置不一样。
  */
+/** 在原句中大小写不敏感地定位选中的词，拆成三段供高亮渲染。 */
+function splitHighlight(context: string, word: string): [string, string, string] | null {
+  const needle = word.trim();
+  if (!needle) return null;
+  const idx = context.toLowerCase().indexOf(needle.toLowerCase());
+  if (idx < 0) return null;
+  return [
+    context.slice(0, idx),
+    context.slice(idx, idx + needle.length),
+    context.slice(idx + needle.length),
+  ];
+}
+
 export function LookupView({ lookup, idleHint }: Props) {
-  const { word, phase, error, raw, explanation, reasoning, turns, answering } = lookup;
+  const { word, context, phase, error, raw, explanation, reasoning, turns, answering, retry } =
+    lookup;
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -43,6 +58,7 @@ export function LookupView({ lookup, idleHint }: Props) {
   const thinkingBeforeExplanation =
     phase === "explaining" && !hasRenderableExplanation(explanation);
   const displayMode = detectedMode(explanation);
+  const highlighted = context && word ? splitHighlight(context, word) : null;
 
   return (
     <div className="lookup" ref={bodyRef}>
@@ -58,17 +74,48 @@ export function LookupView({ lookup, idleHint }: Props) {
           {(displayMode === "word" || displayMode === "sentence") && (
             <SpeakButton text={word} label="朗读原文" />
           )}
+          {phase === "ready" && (
+            <button
+              type="button"
+              className="speak"
+              title="重新生成"
+              aria-label="重新生成"
+              onClick={retry}
+            >
+              <IconRefresh />
+            </button>
+          )}
           {/* mode 或独有字段还没到时不显示，避免流式开头先闪成默认 word。 */}
           {displayMode && <span className="badge">{MODE_LABELS[displayMode]}</span>}
         </header>
       )}
 
+      {phase !== "idle" && context && (
+        <blockquote className="result__context">
+          {highlighted ? (
+            <>
+              {highlighted[0]}
+              <mark className="result__context-mark">{highlighted[1]}</mark>
+              {highlighted[2]}
+            </>
+          ) : (
+            context
+          )}
+        </blockquote>
+      )}
+
       {phase === "error" && (
         <div className="lookup__error">
           <p>{error}</p>
-          <button type="button" onClick={() => void api.openSettings()}>
-            打开设置
-          </button>
+          <div className="lookup__error-actions">
+            <button type="button" className="primary" onClick={retry}>
+              <IconRefresh />
+              重试
+            </button>
+            <button type="button" onClick={() => void api.openSettings()}>
+              打开设置
+            </button>
+          </div>
         </div>
       )}
 

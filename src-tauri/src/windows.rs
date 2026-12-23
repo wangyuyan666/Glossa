@@ -46,6 +46,18 @@ pub fn hide_settings(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
+/// 隐藏主窗口，如果此前是从其他应用触发取词进来的，把焦点交回原应用。
+pub fn dismiss_main(app: &AppHandle) -> Result<()> {
+    let window = app
+        .get_webview_window(MAIN_LABEL)
+        .context("找不到 main 窗口")?;
+    window.hide()?;
+    if let Some(pid) = crate::state::take_previous_app(app) {
+        crate::capture::activate_app(pid);
+    }
+    Ok(())
+}
+
 /// 唤出主窗口并把查询送过去。取词层（`server.rs`）的落点。
 ///
 /// 这里不能只调 `show_main`：查询是 PopClip 发起的，那一刻前台 app 是别人，

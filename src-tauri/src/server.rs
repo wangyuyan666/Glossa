@@ -69,6 +69,11 @@ fn handle(app: &AppHandle, params: LookupParams) -> (StatusCode, &'static str) {
         context: params.context.filter(|c| !c.trim().is_empty()),
     };
 
+    // 记下触发时的前台应用，查完按 Esc 可直接切回原应用。
+    if !crate::capture::is_self_frontmost() {
+        crate::state::set_previous_app(app, crate::capture::frontmost_app_pid());
+    }
+
     // 前端可能还没挂上监听（冷启动首次查询），先存一份供其挂载后主动取。
     crate::state::set_pending_lookup(app, payload.clone());
 

@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { Explanation, ExplanationMode } from "../lib/types";
 import {
+  IconCheckCircle,
+  IconCopy,
   IconFix,
   IconKey,
   IconQuote,
@@ -10,6 +12,39 @@ import {
   IconTranslate,
 } from "../ui/icons";
 import { SpeakButton } from "./SpeakButton";
+
+/** 内联复制按钮，样式跟 SpeakButton 对齐，点完短暂显示勾号反馈。 */
+function CopyButton({
+  text,
+  label,
+  disabled,
+}: {
+  text: string;
+  label: string;
+  disabled?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = () => {
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    });
+  };
+
+  return (
+    <button
+      type="button"
+      className={`speak${copied ? " speak--on" : ""}`}
+      title={copied ? "已复制" : label}
+      aria-label={copied ? "已复制" : label}
+      disabled={disabled}
+      onClick={copy}
+    >
+      {copied ? <IconCheckCircle /> : <IconCopy />}
+    </button>
+  );
+}
 
 interface Props {
   explanation: Partial<Explanation> | null;
@@ -275,6 +310,11 @@ function TranslateBody({
               label="朗读英文表达"
               disabled={streaming}
             />
+            <CopyButton
+              text={englishText}
+              label="复制英文表达"
+              disabled={streaming}
+            />
           </p>
         </Panel>
       )}
@@ -296,10 +336,20 @@ function TranslateBody({
         <Panel tone="plain" icon={<IconSwap />} title="其他说法">
           <ul className="card__alternatives">
             {alternativesList.map((alt, i) => {
+              const altText = textValue(alt.text);
               const when = textValue(alt.when);
               return (
                 <li key={i}>
-                  <p className="card__alt-text">{textValue(alt.text)}</p>
+                  <p className="card__alt-text">
+                    {altText}
+                    {altText && (
+                      <CopyButton
+                        text={altText}
+                        label="复制该说法"
+                        disabled={streaming}
+                      />
+                    )}
+                  </p>
                   {when && <p className="card__alt-when">{when}</p>}
                 </li>
               );

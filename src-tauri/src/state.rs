@@ -18,6 +18,10 @@ pub struct AppState {
     speaking: Mutex<Option<Speaking>>,
     /// 朗读的代号发号器，用来分辨「自己那条」和「把自己换掉的那条」。
     speech_generation: AtomicU64,
+    /// 触发取词时的前台应用 PID，按 Esc 隐藏主窗口时用来把焦点交回原应用。
+    previous_app_pid: Mutex<Option<i32>>,
+    /// 最近一次全局快捷键注册的错误信息（成功或关闭时为 None）。
+    shortcut_error: Mutex<Option<String>>,
 }
 
 pub fn set_pending_lookup(app: &AppHandle, payload: LookupPayload) {
@@ -73,4 +77,32 @@ pub fn poll_speech(app: &AppHandle, generation: u64) -> speech::Poll {
         // 锁毒化了就别再等了，否则这个任务会永远轮询下去。
         Err(_) => speech::Poll::Done,
     }
+}
+
+pub fn set_previous_app(app: &AppHandle, pid: Option<i32>) {
+    if let Ok(mut slot) = app.state::<AppState>().previous_app_pid.lock() {
+        *slot = pid;
+    }
+}
+
+pub fn take_previous_app(app: &AppHandle) -> Option<i32> {
+    app.state::<AppState>()
+        .previous_app_pid
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take())
+}
+
+pub fn set_shortcut_error(app: &AppHandle, err: Option<String>) {
+    if let Ok(mut slot) = app.state::<AppState>().shortcut_error.lock() {
+        *slot = err;
+    }
+}
+
+pub fn shortcut_error(app: &AppHandle) -> Option<String> {
+    app.state::<AppState>()
+        .shortcut_error
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
 }

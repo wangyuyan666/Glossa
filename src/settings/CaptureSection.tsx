@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 
 import * as api from "../lib/api";
+import { DEFAULT_CAPTURE_SHORTCUT, type Settings } from "../lib/types";
 
 interface Props {
+  shortcutEnabled: boolean;
+  captureShortcut: string;
+  savedShortcutEnabled: boolean | null;
+  savedCaptureShortcut: string | null;
   /** 表单里当前的端口，可能还没保存 */
   port: number;
   /** 已落盘的端口。一键安装由 Rust 侧按落盘值生成 */
   savedPort: number | null;
+  /** 保存操作的状态串，变化时触发重新拉取后端快捷键注册状态 */
+  savedTick: string | null;
+  onPatch: (fields: Partial<Settings>) => void;
 }
 
 type Status =
@@ -14,23 +22,136 @@ type Status =
   | { kind: "ok"; message: string }
   | { kind: "fail"; message: string };
 
+/** 把 Tauri 快捷键串格式化成 macOS 习惯的展示符号（如 CommandOrControl+Shift+E → ⌘⇧E）。 */
+export function formatShortcut(raw: string): string {
+  return raw
+    .split("+")
+    .map((part) => {
+      switch (part.trim().toLowerCase()) {
+        case "commandorcontrol":
+        case "super":
+        case "command":
+        case "cmd":
+          return "⌘";
+        case "shift":
+          return "⇧";
+        case "alt":
+        case "option":
+          return "⌥";
+        case "control":
+        case "ctrl":
+          return "⌃";
+        case "space":
+          return "Space";
+        default:
+          return part.trim().toUpperCase();
+      }
+    })
+    .join("");
+}
+
+/** 把 KeyboardEvent 转成 Tauri global-shortcut 识别的快捷键串；不合法时返回 null。 */
+export function shortcutFromKeyEvent(e: KeyboardEvent): string | null {
+  const mods: string[] = [];
+  if (e.metaKey) mods.push("CommandOrControl");
+  if (e.ctrlKey) mods.push("Control");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+  if (mods.length === 0) return null;
+
+  // 忽略单独按下的修饰键。
+  if (["Meta", "Control", "Alt", "Shift"].includes(e.key)) return null;
+
+  let key: string | null = null;
+  if (/^Key[A-Z]$/.test(e.code)) {
+    key = e.code.slice(3);
+  } else if (/^Digit[0-9]$/.test(e.code)) {
+    key = e.code.slice(5);
+  } else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(e.code)) {
+    key = e.code;
+  } else if (e.code === "Space") {
+    key = "Space";
+  }
+
+  if (!key) return null;
+  return [...mods, key].join("+");
+}
+
 /**
  * 取词配置。
  *
- * 一键安装生成 `.popclipext` 目录再交给 PopClip。
+ * 两条路径并存：
+ * 1. 全局快捷键 + Accessibility API（推荐，可拿到上下文）；
+ * 2. PopClip 扩展（无需辅助功能权限，作为降级方案）。
  */
-export function CaptureSection({ port, savedPort }: Props) {
+export function CaptureSection({
+  shortcutEnabled,
+  captureShortcut,
+  savedShortcutEnabled,
+  savedCaptureShortcut,
+  port,
+  savedPort,
+  savedTick,
+  onPatch,
+}: Props) {
+  const [trusted, setTrusted] = useState<boolean | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [hotkeyErr, setHotkeyErr] = useState<string | null>(null);
+
   const [hasPopclip, setHasPopclip] = useState<boolean | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
-  const refresh = useCallback(() => {
+  const refreshAccess = useCallback(() => {
+    void api.accessibilityTrusted().then(setTrusted).catch(() => {});
+    void api.shortcutError().then(setHotkeyErr).catch(() => {});
+  }, []);
+
+  const refreshPopclip = useCallback(() => {
     void api.popclipInstalled().then(setHasPopclip);
   }, []);
 
+  useEffect(() => {
+    refreshAccess();
+    window.addEventListener("focus", refreshAccess);
+    return () => window.removeEventListener("focus", refreshAccess);
+  }, [refreshAccess, savedTick]);
+
   // savedPort 变了说明刚保存过，重新探测一次 PopClip。
-  useEffect(refresh, [refresh, savedPort]);
+  useEffect(refreshPopclip, [refreshPopclip, savedPort]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setRecording(false);
+        return;
+      }
+      const parsed = shortcutFromKeyEvent(e);
+      if (parsed) {
+        onPatch({ captureShortcut: parsed });
+        setRecording(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [recording, onPatch]);
+
+  const toggleShortcut = async (enabled: boolean) => {
+    onPatch({ shortcutEnabled: enabled });
+    // 只在用户主动打开开关时才触碰辅助功能权限；不打开就完全不申请。
+    if (enabled) {
+      const ok = await api.requestAccessibilityPermission().catch(() => false);
+      setTrusted(ok);
+    }
+  };
 
   const portDirty = savedPort !== null && savedPort !== port;
+  const shortcutDirty =
+    savedShortcutEnabled !== null &&
+    (savedShortcutEnabled !== shortcutEnabled ||
+      savedCaptureShortcut !== captureShortcut);
 
   const install = async () => {
     try {
@@ -56,33 +177,101 @@ export function CaptureSection({ port, savedPort }: Props) {
     <section className="settings-card">
       <h2>取词</h2>
       <p className="muted">
-        阶段一的取词由 PopClip 完成：在任意 app 里选中英文，点 PopClip 条上的 Glossa
-        图标即可查询。
+        快捷键取词可在任意 app 里选中内容后直接查词，并尽可能带出所在原句作为上下文；
+        PopClip 扩展可作为无权限时的备选方案。
       </p>
 
-      {portDirty && (
-        <p className="status status--fail">
-          端口改成了 {port} 但还没保存。先点下方「保存」，再安装扩展，否则装出来的还是旧端口。
+      <label className="settings-capture-toggle">
+        <input
+          type="checkbox"
+          checked={shortcutEnabled}
+          onChange={(e) => void toggleShortcut(e.target.checked)}
+        />
+        <span>启用全局快捷键取词（打开时申请辅助功能权限，保存后生效）</span>
+      </label>
+
+      {shortcutEnabled && (
+        <div className="settings-capture-box">
+          <div className="settings-capture-row">
+            <span className="settings-capture-label">取词快捷键</span>
+            <button
+              type="button"
+              className={`settings-shortcut-btn${recording ? " is-recording" : ""}`}
+              onClick={() => setRecording((v) => !v)}
+            >
+              {recording ? "请按下组合键（Esc 取消）" : formatShortcut(captureShortcut)}
+            </button>
+            {captureShortcut !== DEFAULT_CAPTURE_SHORTCUT && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRecording(false);
+                  onPatch({ captureShortcut: DEFAULT_CAPTURE_SHORTCUT });
+                }}
+              >
+                恢复默认
+              </button>
+            )}
+          </div>
+
+          <div className="settings-capture-row">
+            <span className="settings-capture-label">辅助功能权限</span>
+            {trusted ? (
+              <span className="status status--ok">已授权</span>
+            ) : (
+              <>
+                <span className="status status--fail">未授权（无法读取其他应用选区）</span>
+                <button
+                  type="button"
+                  onClick={() => void api.openAccessibilitySettings()}
+                >
+                  打开系统设置
+                </button>
+              </>
+            )}
+          </div>
+
+          {shortcutDirty && (
+            <p className="status status--fail">
+              快捷键设置尚未保存，请点底部「保存」后生效。
+            </p>
+          )}
+
+          {hotkeyErr && <p className="status status--fail">{hotkeyErr}</p>}
+        </div>
+      )}
+
+      <div className="settings-capture-divider" />
+
+      <div className="settings-capture-popclip">
+        <p className="muted">
+          PopClip 扩展：选中英文后点击 PopClip 条上的 Glossa 图标查询（拿不到上下文）。
         </p>
-      )}
 
-      <button type="button" className="primary" onClick={() => void install()}>
-        安装到 PopClip
-      </button>
+        {portDirty && (
+          <p className="status status--fail">
+            端口改成了 {port} 但还没保存。先点下方「保存」，再安装扩展，否则装出来的还是旧端口。
+          </p>
+        )}
 
-      {hasPopclip === false && status.kind === "idle" && (
-        <p className="status status--fail">
-          未检测到 PopClip。它是收费软件，需先从{" "}
-          <a href="https://www.popclip.app/" target="_blank" rel="noreferrer">
-            popclip.app
-          </a>{" "}
-          安装。
-        </p>
-      )}
+        <button type="button" onClick={() => void install()}>
+          安装到 PopClip
+        </button>
 
-      {status.kind !== "idle" && (
-        <p className={`status status--${status.kind}`}>{status.message}</p>
-      )}
+        {hasPopclip === false && status.kind === "idle" && (
+          <p className="status status--fail">
+            未检测到 PopClip。它是收费软件，需先从{" "}
+            <a href="https://www.popclip.app/" target="_blank" rel="noreferrer">
+              popclip.app
+            </a>{" "}
+            安装。
+          </p>
+        )}
+
+        {status.kind !== "idle" && (
+          <p className={`status status--${status.kind}`}>{status.message}</p>
+        )}
+      </div>
     </section>
   );
 }

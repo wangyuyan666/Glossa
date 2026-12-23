@@ -94,7 +94,14 @@ export interface Settings {
   voice: string | null;
   /** 朗读语速，1 是正常速度 */
   speechRate: number;
+
+  /** 是否启用全局快捷键取词（阶段二）。默认关闭，打开时才申请辅助功能权限 */
+  shortcutEnabled: boolean;
+  /** 全局取词快捷键，如 CommandOrControl+Shift+E */
+  captureShortcut: string;
 }
+
+export const DEFAULT_CAPTURE_SHORTCUT = "CommandOrControl+Shift+E";
 
 /** 侧栏列表项，不含对话内容 */
 export interface LookupSummary {
@@ -125,7 +132,7 @@ export interface InstallOutcome {
 
 export interface LookupPayload {
   text: string;
-  /** 阶段一取词层拿不到上下文，恒为 null */
+  /** 选中文本所在的上下文。快捷键 AX 取词会尽力提供，PopClip / 剪贴板兜底时为 null */
   context: string | null;
 }
 

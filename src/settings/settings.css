@@ -689,6 +689,83 @@
   margin-top: 3px;
 }
 
+/* ---- 取词 ---- */
+
+.settings-capture-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.settings-capture-toggle input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.settings-capture-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-page);
+}
+
+.settings-capture-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.settings-capture-label {
+  width: 90px;
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.settings-shortcut-btn {
+  min-width: 120px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.settings-shortcut-btn.is-recording {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: inherit;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.settings-capture-divider {
+  width: 100%;
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+.settings-capture-popclip {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.settings-capture-popclip p {
+  margin: 0;
+}
+
 /* ---- 底部操作条 ---- */
 
 /* 常驻底部：设置项多了之后，保存按钮不能滚到看不见的地方 */

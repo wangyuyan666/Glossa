@@ -93,6 +93,7 @@ function lookupAsText(text: string, context: string | null): string {
 /** 一次查询的完整状态机：释义流式渲染 + 多轮追问 + 落库。 */
 export function useLookup() {
   const [word, setWord] = useState<string | null>(null);
+  const [context, setContext] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -129,9 +130,10 @@ export function useLookup() {
 
   /** 发起一次新查询。 */
   const start = useCallback(
-    (text: string, context: string | null) => {
+    (text: string, ctx: string | null) => {
       reset();
       setWord(text);
+      setContext(ctx);
       setPhase("explaining");
 
       const lookupId = crypto.randomUUID();
@@ -139,7 +141,7 @@ export function useLookup() {
 
       let acc = "";
       cancelRef.current = startStream(
-        (streamId) => api.explain(streamId, lookupId, text, context),
+        (streamId) => api.explain(streamId, lookupId, text, ctx),
         {
           onDelta: (delta) => {
             acc += delta;
@@ -153,7 +155,7 @@ export function useLookup() {
             const parsed = parsePartialJson<Explanation>(acc);
             if (parsed) setExplanation(parsed);
             setSeed([
-              { role: "user", content: lookupAsText(text, context) },
+              { role: "user", content: lookupAsText(text, ctx) },
               { role: "assistant", content: explanationAsText(parsed ?? {}, acc) },
             ]);
             setPhase("ready");
@@ -169,11 +171,18 @@ export function useLookup() {
     [reset],
   );
 
+  /** 用当前词与上下文重新查一次（报错重试或重新生成）。 */
+  const retry = useCallback(() => {
+    if (!word) return;
+    start(word, context);
+  }, [word, context, start]);
+
   /** 从历史里恢复一次查询，不重新请求 LLM。 */
   const restore = useCallback(
     (detail: LookupDetail) => {
       reset();
       setWord(detail.text);
+      setContext(detail.context);
       lookupIdRef.current = detail.id;
 
       const parsed = parsePartialJson<Explanation>(detail.explanation);
@@ -243,6 +252,7 @@ export function useLookup() {
 
   return {
     word,
+    context,
     phase,
     error,
     raw,
@@ -251,6 +261,7 @@ export function useLookup() {
     turns,
     answering,
     start,
+    retry,
     restore,
     ask,
   };

@@ -70,11 +70,23 @@ export const installPopclipExtension = () =>
 
 export const popclipInstalled = () => invoke<boolean>("popclip_installed");
 
+export const accessibilityTrusted = () => invoke<boolean>("accessibility_trusted");
+
+export const requestAccessibilityPermission = () =>
+  invoke<boolean>("request_accessibility_permission");
+
+export const openAccessibilitySettings = () =>
+  invoke<void>("open_accessibility_settings");
+
+export const shortcutError = () => invoke<string | null>("shortcut_error");
+
 export const openSettings = () => invoke<void>("open_settings");
 
 export const openMain = () => invoke<void>("open_main");
 
 export const closeSettings = () => invoke<void>("close_settings");
+
+export const dismissMain = () => invoke<void>("dismiss_main");
 
 export const listVoices = () => invoke<Voice[]>("list_voices");
 

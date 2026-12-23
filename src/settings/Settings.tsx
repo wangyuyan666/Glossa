@@ -6,7 +6,10 @@ import type {
   RoleBinding,
   Settings as SettingsData,
 } from "../lib/types";
-import { PROTOCOL_DEFAULT_BASE_URL } from "../lib/types";
+import {
+  DEFAULT_CAPTURE_SHORTCUT,
+  PROTOCOL_DEFAULT_BASE_URL,
+} from "../lib/types";
 import { IconChevronDown, IconCopy, IconWarn } from "../ui/icons";
 import { CaptureSection } from "./CaptureSection";
 import {
@@ -35,6 +38,8 @@ const EMPTY: SettingsData = {
   activeChat: null,
   voice: null,
   speechRate: 1,
+  shortcutEnabled: false,
+  captureShortcut: DEFAULT_CAPTURE_SHORTCUT,
 };
 
 const IDLE_ACTION: ModelActionStatus = { kind: "idle" };
@@ -101,6 +106,10 @@ export function Settings() {
   const [copiedPath, setCopiedPath] = useState(false);
   /** 已落盘的端口。取词 section 据此判断表单里的端口改了还没保存 */
   const [savedPort, setSavedPort] = useState<number | null>(null);
+  const [savedShortcut, setSavedShortcut] = useState<{
+    enabled: boolean;
+    shortcut: string;
+  } | null>(null);
 
   const settingsRef = useRef(settings);
   const modelCacheRef = useRef(modelCache);
@@ -133,6 +142,10 @@ export function Settings() {
       settingsRef.current = loaded;
       setSettings(loaded);
       setSavedPort(loaded.port);
+      setSavedShortcut({
+        enabled: loaded.shortcutEnabled,
+        shortcut: loaded.captureShortcut,
+      });
       setSaved(null);
       roleOperation.current.fast += 1;
       roleOperation.current.chat += 1;
@@ -279,6 +292,10 @@ export function Settings() {
       if (settingsRef.current === snapshot) {
         setSaved("已保存");
         setSavedPort(snapshot.port);
+        setSavedShortcut({
+          enabled: snapshot.shortcutEnabled,
+          shortcut: snapshot.captureShortcut,
+        });
       }
     } catch (e) {
       if (settingsRef.current === snapshot) {
@@ -540,7 +557,16 @@ export function Settings() {
             <p className="muted">改端口后需重启 Glossa，并重新安装一次 PopClip 扩展。</p>
           </section>
 
-          <CaptureSection port={settings.port} savedPort={savedPort} />
+          <CaptureSection
+            shortcutEnabled={settings.shortcutEnabled}
+            captureShortcut={settings.captureShortcut}
+            savedShortcutEnabled={savedShortcut?.enabled ?? null}
+            savedCaptureShortcut={savedShortcut?.shortcut ?? null}
+            port={settings.port}
+            savedPort={savedPort}
+            savedTick={saved}
+            onPatch={patch}
+          />
 
           <PromptSection settings={settings} onPatch={patch} />
 

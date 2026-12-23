@@ -1,3 +1,4 @@
+mod capture;
 mod config;
 mod first_mouse;
 mod history;
@@ -74,7 +75,17 @@ fn get_settings(app: AppHandle) -> Settings {
 
 #[tauri::command]
 fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
-    config::save(&app, &settings).map_err(|e| e.to_string())
+    let previous = config::load(&app);
+    // 先校验并注册新快捷键，失败时恢复旧注册且不落盘，避免「提示保存失败但磁盘已改写」。
+    if let Err(err) = capture::sync_shortcut(&app, &settings) {
+        let _ = capture::sync_shortcut(&app, &previous);
+        state::set_shortcut_error(&app, Some(err.clone()));
+        return Err(err);
+    }
+    config::save(&app, &settings).map_err(|e| {
+        let _ = capture::sync_shortcut(&app, &previous);
+        e.to_string()
+    })
 }
 
 #[tauri::command]
@@ -729,6 +740,30 @@ fn popclip_installed() -> bool {
     popclip::find_popclip().is_some()
 }
 
+/// 静默检查辅助功能权限（不弹窗）。
+#[tauri::command]
+fn accessibility_trusted() -> bool {
+    capture::permission::is_trusted()
+}
+
+/// 检查并在未授权时弹系统辅助功能授权提示框（只在打开快捷键开关时调）。
+#[tauri::command]
+fn request_accessibility_permission() -> bool {
+    capture::permission::request_trust()
+}
+
+/// 跳转「系统设置 → 隐私与安全性 → 辅助功能」。
+#[tauri::command]
+fn open_accessibility_settings() -> Result<(), String> {
+    capture::permission::open_accessibility_settings().map_err(|e| e.to_string())
+}
+
+/// 返回最近一次全局快捷键注册的错误（成功或未启用时为 None）。
+#[tauri::command]
+fn shortcut_error(app: AppHandle) -> Option<String> {
+    state::shortcut_error(&app)
+}
+
 // ---------------------------------------------------------------- 窗口命令
 
 #[tauri::command]
@@ -746,6 +781,11 @@ fn close_settings(app: AppHandle) -> Result<(), String> {
     windows::hide_settings(&app).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn dismiss_main(app: AppHandle) -> Result<(), String> {
+    windows::dismiss_main(&app).map_err(|e| e.to_string())
+}
+
 // ---------------------------------------------------------------- 入口
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -758,6 +798,7 @@ pub fn run() {
             let _ = windows::show_main(app);
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(AppState::default())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -766,6 +807,10 @@ pub fn run() {
 
             app.manage(history::History::open(&handle)?);
             server::spawn(handle.clone(), settings.port);
+
+            if let Err(e) = capture::sync_shortcut(&handle, &settings) {
+                eprintln!("[capture] 启动时注册全局快捷键失败: {e}");
+            }
 
             // setup 在 AppKit 主线程执行。必须在任何窗口 show 之前同步补：先显示再异步排队，
             // 用户点得快就能赶在补丁前，第一次点击仍会被系统吞掉。
@@ -810,9 +855,14 @@ pub fn run() {
             history_clear,
             install_popclip_extension,
             popclip_installed,
+            accessibility_trusted,
+            request_accessibility_permission,
+            open_accessibility_settings,
+            shortcut_error,
             open_settings,
             open_main,
             close_settings,
+            dismiss_main,
             speech::list_voices,
             speech::speak,
             speech::stop_speaking,
