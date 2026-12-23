@@ -323,7 +323,7 @@ export function CaptureSection({
       </section>
 
       <section className="settings-card">
-        <h2>PopClip 扩展（备选）</h2>
+        <h2>PopClip 扩展</h2>
         <p className="muted">
           无需辅助功能权限，选中英文后点 PopClip 条上的 Glossa 图标查询（拿不到上下文）。
         </p>
