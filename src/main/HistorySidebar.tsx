@@ -98,6 +98,7 @@ export function HistorySidebar({
   onToggle,
 }: Props) {
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // 离开侧栏或列表变化后撤销待确认状态，免得确认按钮一直挂在那里。
@@ -106,6 +107,12 @@ export function HistorySidebar({
     const timer = setTimeout(() => setConfirmingClear(false), 4000);
     return () => clearTimeout(timer);
   }, [confirmingClear]);
+
+  useEffect(() => {
+    if (!confirmingDeleteId) return;
+    const timer = setTimeout(() => setConfirmingDeleteId(null), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmingDeleteId]);
 
   // ⌘K 聚焦搜索框。搜索框上标了这个快捷键，不实现就是骗人。
   useEffect(() => {
@@ -200,7 +207,10 @@ export function HistorySidebar({
                   <button
                     type="button"
                     className="entry__main"
-                    onClick={() => onPick(item.id)}
+                    onClick={() => {
+                      setConfirmingDeleteId(null);
+                      onPick(item.id);
+                    }}
                   >
                     <span className="entry__head">
                       <span className="entry__word">{item.text}</span>
@@ -216,14 +226,28 @@ export function HistorySidebar({
                       <span className="entry__meta">{relativeTime(item.createdAt)}</span>
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    className="entry__delete"
-                    title="删除这条记录"
-                    onClick={() => onDelete(item.id)}
-                  >
-                    <IconClose />
-                  </button>
+                  {confirmingDeleteId === item.id ? (
+                    <button
+                      type="button"
+                      className="entry__delete entry__delete--confirm"
+                      title="再次点击确认删除"
+                      onClick={() => {
+                        setConfirmingDeleteId(null);
+                        onDelete(item.id);
+                      }}
+                    >
+                      删除
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="entry__delete"
+                      title="删除这条记录"
+                      onClick={() => setConfirmingDeleteId(item.id)}
+                    >
+                      <IconClose />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

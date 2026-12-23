@@ -266,6 +266,22 @@
   border-color: transparent;
 }
 
+/* 二次确认态：常显红色文字按钮，鼠标移开也不消失（4 秒后自动取消） */
+.entry__delete--confirm {
+  opacity: 1;
+  padding: 2px 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--danger);
+}
+
+.entry__delete--confirm:hover:not(:disabled) {
+  color: #fff;
+  background: var(--danger);
+  filter: brightness(0.92);
+}
+
 .sidebar__footer {
   display: flex;
   gap: 8px;
