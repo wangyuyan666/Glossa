@@ -20,6 +20,7 @@ import {
   IconSpeaker,
   IconWarn,
 } from "../ui/icons";
+import { BackupSection } from "./BackupSection";
 import { CaptureSection } from "./CaptureSection";
 import { EudicSection } from "./EudicSection";
 import {
@@ -679,6 +680,8 @@ export function Settings() {
                     </label>
                     <p className="muted">决定模型用哪种母语为你解释单词和句子。</p>
                   </section>
+
+                  <BackupSection onRestored={load} />
 
                   <section className="settings-card">
                     <h2>存储</h2>

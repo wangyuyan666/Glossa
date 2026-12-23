@@ -1,3 +1,4 @@
+mod backup;
 mod capture;
 mod config;
 mod eudic;
@@ -94,6 +95,37 @@ fn settings_file_path(app: AppHandle) -> String {
     config::settings_path(&app)
         .map(|p| p.display().to_string())
         .unwrap_or_default()
+}
+
+/// 弹出保存对话框选择导出位置，将配置与全部历史/生词本导出为单文件 JSON。
+/// 用户取消选择时返回 `Ok(None)`。
+#[tauri::command]
+async fn export_backup(
+    app: AppHandle,
+    include_secrets: bool,
+) -> Result<Option<backup::ExportOutcome>, String> {
+    backup::export_to_file(&app, &history::state(&app), include_secrets)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// 从备份 JSON 恢复配置与历史数据（支持合并或覆盖）。
+#[tauri::command]
+fn import_backup(
+    app: AppHandle,
+    raw: String,
+    replace: bool,
+) -> Result<backup::ImportOutcome, String> {
+    let outcome = backup::import_from_json(&app, &history::state(&app), &raw, replace)
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit(HISTORY_EVENT, ());
+    Ok(outcome)
+}
+
+/// 在 Finder 中显示指定路径的文件。
+#[tauri::command]
+fn reveal_in_finder(path: String) -> Result<(), String> {
+    backup::reveal_in_finder(&path).map_err(|e| e.to_string())
 }
 
 /// 「测试连接」：发一个最小请求，返回模型的回声内容。
@@ -885,6 +917,9 @@ pub fn run() {
             get_settings,
             save_settings,
             settings_file_path,
+            export_backup,
+            import_backup,
+            reveal_in_finder,
             test_provider,
             list_models,
             take_pending_lookup,

@@ -147,6 +147,21 @@ export interface WordStatus {
   eudicSynced: boolean;
 }
 
+export interface ExportBackupOutcome {
+  path: string;
+  lookups: number;
+  turns: number;
+  wordFlags: number;
+  includesSecrets: boolean;
+}
+
+export interface ImportBackupOutcome {
+  lookups: number;
+  turns: number;
+  wordFlags: number;
+  includesSecrets: boolean;
+}
+
 export interface InstallOutcome {
   /** 生成的 .popclipext 目录路径 */
   path: string;

@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   ChatMessage,
   EudicWordbook,
+  ExportBackupOutcome,
+  ImportBackupOutcome,
   InstallOutcome,
   PromptTemplate,
   TemplateIssue,
@@ -23,6 +25,15 @@ export const saveSettings = (settings: Settings) =>
   invoke<void>("save_settings", { settings });
 
 export const settingsFilePath = () => invoke<string>("settings_file_path");
+
+export const exportBackup = (includeSecrets: boolean) =>
+  invoke<ExportBackupOutcome | null>("export_backup", { includeSecrets });
+
+export const importBackup = (raw: string, replace: boolean) =>
+  invoke<ImportBackupOutcome>("import_backup", { raw, replace });
+
+export const revealInFinder = (path: string) =>
+  invoke<void>("reveal_in_finder", { path });
 
 export const testProvider = (provider: Provider, model: string) =>
   invoke<string>("test_provider", { provider, model });

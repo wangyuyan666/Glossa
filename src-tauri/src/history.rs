@@ -413,6 +413,193 @@ pub fn clear(history: &History) -> Result<()> {
     Ok(())
 }
 
+/// 备份用的完整历史快照。
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct HistorySnapshot {
+    #[serde(default)]
+    pub lookups: Vec<BackupLookup>,
+    #[serde(default)]
+    pub turns: Vec<BackupTurn>,
+    #[serde(default)]
+    pub word_flags: Vec<BackupWordFlag>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupLookup {
+    pub id: String,
+    pub text: String,
+    pub context: Option<String>,
+    pub explanation: String,
+    pub created_at: i64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupTurn {
+    pub lookup_id: String,
+    pub seq: i64,
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupWordFlag {
+    pub norm_text: String,
+    pub starred: bool,
+    pub eudic_synced: bool,
+    pub updated_at: i64,
+}
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportHistoryStats {
+    pub lookups: usize,
+    pub turns: usize,
+    pub word_flags: usize,
+}
+
+/// 导出历史库中的全部记录（查询、追问、词级收藏与欧路标记）。
+pub fn export_snapshot(history: &History) -> Result<HistorySnapshot> {
+    let conn = history.conn()?;
+
+    let mut stmt = conn.prepare(
+        "SELECT id, text, context, explanation, created_at FROM lookups ORDER BY created_at ASC",
+    )?;
+    let lookups = stmt
+        .query_map([], |row| {
+            Ok(BackupLookup {
+                id: row.get(0)?,
+                text: row.get(1)?,
+                context: row.get(2)?,
+                explanation: row.get(3)?,
+                created_at: row.get(4)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let mut stmt = conn.prepare(
+        "SELECT lookup_id, seq, role, content FROM turns ORDER BY lookup_id, seq ASC",
+    )?;
+    let turns = stmt
+        .query_map([], |row| {
+            Ok(BackupTurn {
+                lookup_id: row.get(0)?,
+                seq: row.get(1)?,
+                role: row.get(2)?,
+                content: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let mut stmt = conn.prepare(
+        "SELECT norm_text, starred, eudic_synced, updated_at FROM word_flags ORDER BY norm_text ASC",
+    )?;
+    let word_flags = stmt
+        .query_map([], |row| {
+            let starred: i64 = row.get(1)?;
+            let eudic_synced: i64 = row.get(2)?;
+            Ok(BackupWordFlag {
+                norm_text: row.get(0)?,
+                starred: starred != 0,
+                eudic_synced: eudic_synced != 0,
+                updated_at: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    Ok(HistorySnapshot {
+        lookups,
+        turns,
+        word_flags,
+    })
+}
+
+/// 在单个事务里导入历史快照。
+///
+/// - `replace = false`（合并）：已存在的 lookup 跳过，word_flags 按 OR 合并（不丢失已有收藏/欧路标记）。
+/// - `replace = true`（覆盖）：清空现有历史与词级标记后完整恢复。
+pub fn import_snapshot(
+    history: &History,
+    snapshot: &HistorySnapshot,
+    replace: bool,
+) -> Result<ImportHistoryStats> {
+    let mut conn = history.conn()?;
+    let tx = conn.transaction().context("开启恢复事务失败")?;
+
+    if replace {
+        tx.execute_batch("DELETE FROM lookups; DELETE FROM word_flags;")?;
+    }
+
+    let mut lookups_imported = 0usize;
+    let mut inserted_lookup_ids = std::collections::HashSet::new();
+
+    for item in &snapshot.lookups {
+        let changed = tx.execute(
+            "INSERT OR IGNORE INTO lookups (id, text, context, explanation, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                item.id,
+                item.text,
+                item.context,
+                item.explanation,
+                item.created_at
+            ],
+        )?;
+        if changed > 0 {
+            lookups_imported += 1;
+            inserted_lookup_ids.insert(item.id.as_str());
+        }
+    }
+
+    // 只为本次实际新插入的 lookup 导入 turns，避免合并模式下给已有会话重复塞入追问。
+    let mut turns_imported = 0usize;
+    for turn in &snapshot.turns {
+        if !replace && !inserted_lookup_ids.contains(turn.lookup_id.as_str()) {
+            continue;
+        }
+        let changed = tx.execute(
+            "INSERT INTO turns (lookup_id, seq, role, content)
+             SELECT ?1, ?2, ?3, ?4
+              WHERE EXISTS (SELECT 1 FROM lookups WHERE id = ?1)",
+            params![turn.lookup_id, turn.seq, turn.role, turn.content],
+        )?;
+        if changed > 0 {
+            turns_imported += 1;
+        }
+    }
+
+    let mut flags_imported = 0usize;
+    for flag in &snapshot.word_flags {
+        let norm = normalize_word(&flag.norm_text);
+        if norm.is_empty() {
+            continue;
+        }
+        let starred: i64 = if flag.starred { 1 } else { 0 };
+        let eudic: i64 = if flag.eudic_synced { 1 } else { 0 };
+        tx.execute(
+            "INSERT INTO word_flags (norm_text, starred, eudic_synced, updated_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(norm_text) DO UPDATE SET
+               starred = MAX(word_flags.starred, excluded.starred),
+               eudic_synced = MAX(word_flags.eudic_synced, excluded.eudic_synced),
+               updated_at = MAX(word_flags.updated_at, excluded.updated_at)",
+            params![norm, starred, eudic, flag.updated_at],
+        )?;
+        flags_imported += 1;
+    }
+
+    tx.commit().context("提交恢复事务失败")?;
+
+    Ok(ImportHistoryStats {
+        lookups: lookups_imported,
+        turns: turns_imported,
+        word_flags: flags_imported,
+    })
+}
+
 pub fn state(app: &AppHandle) -> tauri::State<'_, History> {
     app.state::<History>()
 }
@@ -647,5 +834,40 @@ mod tests {
 
         clear(&h).unwrap();
         assert!(list(&h, 10, 0, None, false).unwrap().is_empty());
+    }
+
+    #[test]
+    fn exports_and_merges_or_replaces_history_snapshot() {
+        let src = memory_history();
+        seed(&src, "1", "resilient", "有韧性的");
+        append_turn(&src, "1", "user", "怎么用").unwrap();
+        set_starred(&src, "resilient", true).unwrap();
+        set_eudic_synced(&src, "resilient", true).unwrap();
+
+        let snap = export_snapshot(&src).unwrap();
+        assert_eq!(snap.lookups.len(), 1);
+        assert_eq!(snap.turns.len(), 1);
+        assert_eq!(snap.word_flags.len(), 1);
+
+        // 合并导入到已有另一条记录的库
+        let dst = memory_history();
+        seed(&dst, "2", "take on", "承担");
+        let merged = import_snapshot(&dst, &snap, false).unwrap();
+        assert_eq!(merged.lookups, 1);
+        assert_eq!(merged.turns, 1);
+        assert_eq!(list(&dst, 10, 0, None, false).unwrap().len(), 2);
+        assert!(word_status(&dst, "resilient").unwrap().starred);
+        assert!(word_status(&dst, "resilient").unwrap().eudic_synced);
+
+        // 再次合并同一份备份不会重复插入追问
+        let merged_again = import_snapshot(&dst, &snap, false).unwrap();
+        assert_eq!(merged_again.lookups, 0);
+        assert_eq!(merged_again.turns, 0);
+        assert_eq!(get(&dst, "1").unwrap().unwrap().turns.len(), 1);
+
+        // 覆盖恢复会清空原记录并只保留备份内容
+        let replaced = import_snapshot(&dst, &snap, true).unwrap();
+        assert_eq!(replaced.lookups, 1);
+        assert_eq!(list(&dst, 10, 0, None, false).unwrap().len(), 1);
     }
 }

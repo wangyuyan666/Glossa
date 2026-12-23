@@ -844,6 +844,27 @@
   margin: 0;
 }
 
+.settings-backup-block {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.settings-backup-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-backup-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* ---- 底部操作条 ---- */
 
 /* 常驻底部：设置项多了之后，保存按钮不能滚到看不见的地方 */
