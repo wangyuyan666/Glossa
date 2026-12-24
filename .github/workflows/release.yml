@@ -61,8 +61,9 @@ jobs:
           }
           const cargoPath = 'src-tauri/Cargo.toml';
           const cargo = fs.readFileSync(cargoPath, 'utf8');
-          const patched = cargo.replace(/(\[package\][\s\S]*?\nversion\s*=\s*)"[^"]*"/, `$1"${v}"`);
-          if (patched === cargo) throw new Error('failed to patch version in ' + cargoPath);
+          const re = /(\[package\][\s\S]*?\nversion\s*=\s*)"[^"]*"/;
+          if (!re.test(cargo)) throw new Error('failed to locate version in ' + cargoPath);
+          const patched = cargo.replace(re, `$1"${v}"`);
           fs.writeFileSync(cargoPath, patched);
           console.log('synced version to ' + v);
           EOF
