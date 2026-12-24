@@ -93,6 +93,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
         let _ = capture::sync_shortcut(&app, &previous);
         e.to_string()
     })?;
+    refresh_tray_menu(&app, settings.ui_language);
     let _ = app.emit(SETTINGS_EVENT, ());
     Ok(())
 }
@@ -125,6 +126,8 @@ fn import_backup(
 ) -> Result<backup::ImportOutcome, String> {
     let outcome = backup::import_from_json(&app, &history::state(&app), &raw, replace)
         .map_err(|e| e.to_string())?;
+    let updated = config::load(&app);
+    refresh_tray_menu(&app, updated.ui_language);
     let _ = app.emit(HISTORY_EVENT, ());
     sync::schedule_auto_sync(&app, HISTORY_EVENT);
     Ok(outcome)
@@ -901,12 +904,30 @@ fn dismiss_main(app: AppHandle) -> Result<(), String> {
 
 // ---------------------------------------------------------------- 入口
 
-fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let toggle = MenuItem::with_id(app, "tray_toggle", "显示 / 隐藏 Glossa", true, None::<&str>)?;
-    let settings = MenuItem::with_id(app, "tray_settings", "设置…", true, None::<&str>)?;
+fn build_tray_menu(app: &AppHandle, ui_language: config::UiLanguage) -> tauri::Result<Menu<tauri::Wry>> {
+    let is_zh = ui_language.is_zh();
+    let toggle_label = if is_zh { "显示 / 隐藏 Glossa" } else { "Show / Hide Glossa" };
+    let settings_label = if is_zh { "设置…" } else { "Settings…" };
+    let quit_label = if is_zh { "退出 Glossa" } else { "Quit Glossa" };
+
+    let toggle = MenuItem::with_id(app, "tray_toggle", toggle_label, true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "tray_settings", settings_label, true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "tray_quit", "退出 Glossa", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&toggle, &settings, &sep, &quit])?;
+    let quit = MenuItem::with_id(app, "tray_quit", quit_label, true, None::<&str>)?;
+    Menu::with_items(app, &[&toggle, &settings, &sep, &quit])
+}
+
+fn refresh_tray_menu(app: &AppHandle, ui_language: config::UiLanguage) {
+    let Some(tray) = app.tray_by_id("main-tray") else {
+        return;
+    };
+    if let Ok(menu) = build_tray_menu(app, ui_language) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+fn setup_tray(app: &AppHandle, ui_language: config::UiLanguage) -> tauri::Result<()> {
+    let menu = build_tray_menu(app, ui_language)?;
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
@@ -961,8 +982,17 @@ pub fn run() {
                 eprintln!("[capture] 启动时注册全局快捷键失败: {e}");
             }
 
-            if let Err(e) = setup_tray(&handle) {
+            if let Err(e) = setup_tray(&handle, settings.ui_language) {
                 eprintln!("[tray] 创建菜单栏图标失败: {e}");
+            }
+
+            if let Some(settings_win) = handle.get_webview_window(SETTINGS_LABEL) {
+                let title = if settings.ui_language.is_zh() {
+                    "Glossa 设置"
+                } else {
+                    "Glossa Settings"
+                };
+                let _ = settings_win.set_title(title);
             }
 
             // setup 在 AppKit 主线程执行。必须在任何窗口 show 之前同步补：先显示再异步排队，

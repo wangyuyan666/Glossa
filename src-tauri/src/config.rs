@@ -33,6 +33,52 @@ pub enum UiLanguage {
     Zh,
 }
 
+impl UiLanguage {
+    /// 解析当前界面显示语言是否为中文（供原生托盘菜单、保存对话框等使用）。
+    pub fn is_zh(self) -> bool {
+        match self {
+            UiLanguage::Zh => true,
+            UiLanguage::En => false,
+            UiLanguage::System => system_prefers_zh(),
+        }
+    }
+}
+
+fn system_prefers_zh() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::{c_char, CStr};
+        use objc2::msg_send;
+        use objc2::rc::autoreleasepool;
+        use objc2::runtime::{AnyClass, AnyObject};
+
+        let detected = autoreleasepool(|_| unsafe {
+            let cls = AnyClass::get(c"NSLocale")?;
+            let langs: *mut AnyObject = msg_send![cls, preferredLanguages];
+            if langs.is_null() {
+                return None;
+            }
+            let first: *mut AnyObject = msg_send![langs, firstObject];
+            if first.is_null() {
+                return None;
+            }
+            let ptr: *const c_char = msg_send![first, UTF8String];
+            if ptr.is_null() {
+                return None;
+            }
+            let lang = CStr::from_ptr(ptr).to_str().ok()?;
+            Some(lang.to_ascii_lowercase().starts_with("zh"))
+        });
+        if let Some(is_zh) = detected {
+            return is_zh;
+        }
+    }
+    std::env::var("LANG")
+        .or_else(|_| std::env::var("LC_ALL"))
+        .map(|v| v.to_ascii_lowercase().starts_with("zh"))
+        .unwrap_or(false)
+}
+
 /// 点击卡片内的常见搭配 / 语法难点 / 选词时的链式查询行为。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

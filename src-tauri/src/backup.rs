@@ -164,13 +164,18 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 
 /// 在主线程弹出 macOS 原生保存对话框（可自由选择目录与文件名）。
 /// 用户点取消时返回 `Ok(None)`。
-pub async fn pick_export_path(app: &AppHandle, default_name: &str) -> Result<Option<PathBuf>> {
+pub async fn pick_export_path(
+    app: &AppHandle,
+    default_name: &str,
+    title: &str,
+) -> Result<Option<PathBuf>> {
     #[cfg(target_os = "macos")]
     {
         let (tx, rx) = tokio::sync::oneshot::channel::<Option<PathBuf>>();
         let default_name = default_name.to_string();
+        let title = title.to_string();
         app.run_on_main_thread(move || {
-            let picked = macos_dialog::save_panel(&default_name);
+            let picked = macos_dialog::save_panel(&default_name, &title);
             let _ = tx.send(picked);
         })
         .context("无法在主线程打开保存对话框")?;
@@ -178,6 +183,7 @@ pub async fn pick_export_path(app: &AppHandle, default_name: &str) -> Result<Opt
     }
     #[cfg(not(target_os = "macos"))]
     {
+        let _ = title;
         let dir = config::config_dir(app)?;
         Ok(Some(dir.join(default_name)))
     }
@@ -205,7 +211,7 @@ mod macos_dialog {
         msg_send![cls, stringWithUTF8String: cstr.as_ptr()]
     }
 
-    pub fn save_panel(default_name: &str) -> Option<PathBuf> {
+    pub fn save_panel(default_name: &str, title_str: &str) -> Option<PathBuf> {
         autoreleasepool(|_| unsafe {
             let cls = AnyClass::get(c"NSSavePanel")?;
             let panel: *mut AnyObject = msg_send![cls, savePanel];
@@ -213,7 +219,7 @@ mod macos_dialog {
                 return None;
             }
 
-            let title = nsstring("导出 Glossa 备份");
+            let title = nsstring(title_str);
             if !title.is_null() {
                 let _: () = msg_send![panel, setTitle: title];
             }
@@ -253,12 +259,17 @@ pub async fn export_to_file(
     history: &History,
     include_secrets: bool,
 ) -> Result<Option<ExportOutcome>> {
+    let settings = config::load(app);
     let default_name = backup_filename();
-    let Some(path) = pick_export_path(app, &default_name).await? else {
+    let title = if settings.ui_language.is_zh() {
+        "导出 Glossa 备份"
+    } else {
+        "Export Glossa Backup"
+    };
+    let Some(path) = pick_export_path(app, &default_name, title).await? else {
         return Ok(None);
     };
 
-    let settings = config::load(app);
     let snapshot = history::export_snapshot(history)?;
     let lookups = snapshot.lookups.len();
     let turns = snapshot.turns.len();
