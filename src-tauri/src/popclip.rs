@@ -14,6 +14,8 @@ use tauri::AppHandle;
 use crate::config;
 
 pub const EXTENSION_DIR_NAME: &str = "Glossa.popclipext";
+const ICON_FILE_NAME: &str = "glossa.svg";
+const ICON_SVG: &str = include_str!("../icons/popclip-icon.svg");
 
 /// PopClip 可能被装在这几个位置。Setapp 版路径和常规版不同。
 const POPCLIP_PATHS: [&str; 2] = [
@@ -51,7 +53,7 @@ pub fn config_yaml(port: u16) -> String {
     format!(
         r#"name: Glossa
 identifier: com.github.glossa
-icon: symbol:character.book.closed
+icon: {ICON_FILE_NAME}
 interpreter: bash
 shell script: curl -s -X POST http://127.0.0.1:{port}/lookup --data-urlencode "q=$POPCLIP_TEXT" -o /dev/null
 "#
@@ -84,6 +86,9 @@ fn write_extension(dir: &Path, port: u16) -> Result<()> {
     let config_path = dir.join("Config.yaml");
     fs::write(&config_path, config_yaml(port))
         .with_context(|| format!("写入 Config.yaml 失败: {}", config_path.display()))?;
+    let icon_path = dir.join(ICON_FILE_NAME);
+    fs::write(&icon_path, ICON_SVG)
+        .with_context(|| format!("写入 {ICON_FILE_NAME} 失败: {}", icon_path.display()))?;
     Ok(())
 }
 
@@ -120,6 +125,8 @@ mod tests {
 
         let written = fs::read_to_string(dir.join("Config.yaml")).unwrap();
         assert_eq!(written, config_yaml(8765));
+        let icon = fs::read_to_string(dir.join(ICON_FILE_NAME)).unwrap();
+        assert!(icon.contains("<svg"));
 
         fs::remove_dir_all(&base).ok();
     }
