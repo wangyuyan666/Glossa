@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 pub const MAIN_LABEL: &str = "main";
 pub const SETTINGS_LABEL: &str = "settings";
@@ -28,21 +28,54 @@ pub fn show(app: &AppHandle, label: &str) -> Result<()> {
     Ok(())
 }
 
+/// 按需创建并显示设置窗口。
+///
+/// 设置窗口不随启动预建、关闭即销毁，平时不常驻 WKWebView 渲染进程与系统 AutoFill 进程。
 pub fn show_settings(app: &AppHandle) -> Result<()> {
-    show(app, SETTINGS_LABEL)
+    if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
+        window.show()?;
+        window.unminimize().ok();
+        window.set_focus()?;
+        crate::first_mouse::allow(&window);
+        return Ok(());
+    }
+
+    let title = if crate::config::load(app).ui_language.is_zh() {
+        "Glossa 设置"
+    } else {
+        "Glossa Settings"
+    };
+
+    let window = WebviewWindowBuilder::new(
+        app,
+        SETTINGS_LABEL,
+        WebviewUrl::App("index.html?w=settings".into()),
+    )
+    .title(title)
+    .inner_size(860.0, 640.0)
+    .min_inner_size(700.0, 500.0)
+    .resizable(true)
+    .center()
+    .accept_first_mouse(true)
+    .visible(false)
+    .build()
+    .context("创建 settings 窗口失败")?;
+
+    crate::first_mouse::allow(&window);
+    window.show()?;
+    window.set_focus()?;
+    Ok(())
 }
 
 pub fn show_main(app: &AppHandle) -> Result<()> {
     show(app, MAIN_LABEL)
 }
 
-/// 收起设置窗口。窗口常驻不销毁，所以是 hide 而不是 close——和点关闭按钮
-/// （`lib.rs` 里的 CloseRequested 处理）走的是同一条路。
-pub fn hide_settings(app: &AppHandle) -> Result<()> {
-    let window = app
-        .get_webview_window(SETTINGS_LABEL)
-        .context("找不到 settings 窗口")?;
-    window.hide()?;
+/// 关闭并销毁设置窗口，释放其 WKWebView 进程。
+pub fn close_settings(app: &AppHandle) -> Result<()> {
+    if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
+        window.close()?;
+    }
     Ok(())
 }
 

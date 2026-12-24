@@ -25,20 +25,6 @@
         "visible": false,
         "center": true,
         "acceptFirstMouse": true
-      },
-      {
-        "label": "settings",
-        "url": "index.html?w=settings",
-        "title": "Glossa Settings",
-        "width": 860,
-        "height": 640,
-        "minWidth": 700,
-        "minHeight": 500,
-        "resizable": true,
-        "decorations": true,
-        "visible": false,
-        "center": true,
-        "acceptFirstMouse": true
       }
     ],
     "security": {

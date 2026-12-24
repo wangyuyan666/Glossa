@@ -23,7 +23,7 @@ use config::{Provider, Role, Settings};
 use llm::{ChatMessage, ChatRequest, Delta};
 use state::AppState;
 use templates::{PromptTemplate, TemplateIssue, TemplateKind};
-use windows::{LookupPayload, MAIN_LABEL, SETTINGS_LABEL};
+use windows::{LookupPayload, MAIN_LABEL};
 
 /// 前端监听的流式事件名。
 const STREAM_EVENT: &str = "llm-stream";
@@ -883,7 +883,7 @@ fn shortcut_error(app: AppHandle) -> Option<String> {
 // ---------------------------------------------------------------- 窗口命令
 
 #[tauri::command]
-fn open_settings(app: AppHandle) -> Result<(), String> {
+async fn open_settings(app: AppHandle) -> Result<(), String> {
     windows::show_settings(&app).map_err(|e| e.to_string())
 }
 
@@ -894,7 +894,7 @@ fn open_main(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn close_settings(app: AppHandle) -> Result<(), String> {
-    windows::hide_settings(&app).map_err(|e| e.to_string())
+    windows::close_settings(&app).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -986,21 +986,10 @@ pub fn run() {
                 eprintln!("[tray] 创建菜单栏图标失败: {e}");
             }
 
-            if let Some(settings_win) = handle.get_webview_window(SETTINGS_LABEL) {
-                let title = if settings.ui_language.is_zh() {
-                    "Glossa 设置"
-                } else {
-                    "Glossa Settings"
-                };
-                let _ = settings_win.set_title(title);
-            }
-
-            // setup 在 AppKit 主线程执行。必须在任何窗口 show 之前同步补：先显示再异步排队，
+            // setup 在 AppKit 主线程执行。必须在主窗口 show 之前同步补：先显示再异步排队，
             // 用户点得快就能赶在补丁前，第一次点击仍会被系统吞掉。
-            for label in [MAIN_LABEL, SETTINGS_LABEL] {
-                if let Some(window) = app.get_webview_window(label) {
-                    first_mouse::allow_now(&window);
-                }
+            if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+                first_mouse::allow_now(&window);
             }
 
             // 主窗口是应用的门面，启动就打开。没配模型时它自己会挂提示条引导去设置，
@@ -1009,10 +998,9 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // 两个窗口都是常驻隐藏，关闭按钮只隐藏不销毁，避免下次用到要重建 webview。
+            // 主窗口常驻隐藏，关闭按钮只隐藏不销毁；设置窗口按需创建、关闭即销毁以节省内存。
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let label = window.label();
-                if label == MAIN_LABEL || label == SETTINGS_LABEL {
+                if window.label() == MAIN_LABEL {
                     api.prevent_close();
                     let _ = window.hide();
                 }
