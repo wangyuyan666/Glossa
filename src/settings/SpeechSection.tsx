@@ -1,5 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
+import * as api from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import {
   MAX_RATE,
@@ -17,12 +18,19 @@ import {
 import {
   DEFAULT_EDGE_VOICE,
   EDGE_VOICES,
+  type AudioCacheStats,
   type PronunciationAccent,
   type Settings as SettingsData,
   type SpeechEngine,
   type Voice,
 } from "../lib/types";
 import { IconChevronDown, IconRefresh } from "../ui/icons";
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 interface Props {
   settings: SettingsData;
@@ -53,6 +61,8 @@ export function SpeechSection({ settings, onPatch }: Props) {
   const tiers: [string, string, string] = ["", t.voiceEnhanced, t.voicePremium];
   const all = useSyncExternalStore(subscribeVoices, voiceSnapshot);
   const [error, setError] = useState<string | null>(null);
+  const [cacheStats, setCacheStats] = useState<AudioCacheStats>({ files: 0, bytes: 0 });
+  const [cacheNotice, setCacheNotice] = useState<string | null>(null);
   const rate = clampRate(settings.speechRate);
   const fillPercent = ((rate - MIN_RATE) / (MAX_RATE - MIN_RATE)) * 100;
 
@@ -61,7 +71,14 @@ export function SpeechSection({ settings, onPatch }: Props) {
   const speechEngine: SpeechEngine = settings.speechEngine ?? "system";
   const edgeVoice = settings.edgeVoice || DEFAULT_EDGE_VOICE;
 
-  useEffect(() => loadVoices(), []);
+  const refreshCacheStats = useCallback(() => {
+    void api.audioCacheStats().then(setCacheStats).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    loadVoices();
+    refreshCacheStats();
+  }, [refreshCacheStats]);
 
   // 试听放的必须是表单里当前这套，不是已落盘那套，否则调完听不出变化。
   useEffect(() => {
@@ -83,12 +100,29 @@ export function SpeechSection({ settings, onPatch }: Props) {
 
   const preview = () => {
     setError(null);
-    void speak("settings-preview", SAMPLE).catch((e) => setError(String(e)));
+    setCacheNotice(null);
+    void speak("settings-preview", SAMPLE)
+      .then(refreshCacheStats)
+      .catch((e) => setError(String(e)));
   };
 
   const previewWord = () => {
     setError(null);
-    void speak("settings-preview-word", WORD_SAMPLE).catch((e) => setError(String(e)));
+    setCacheNotice(null);
+    void speak("settings-preview-word", WORD_SAMPLE)
+      .then(refreshCacheStats)
+      .catch((e) => setError(String(e)));
+  };
+
+  const clearCache = async () => {
+    setError(null);
+    try {
+      const cleared = await api.clearAudioCache();
+      setCacheStats({ files: 0, bytes: 0 });
+      setCacheNotice(t.audioCacheCleared(cleared.files, formatBytes(cleared.bytes)));
+    } catch (e) {
+      setError(String(e));
+    }
   };
 
   const rescan = () => {
@@ -223,6 +257,22 @@ export function SpeechSection({ settings, onPatch }: Props) {
           <span className="speech-rate__value">{rate.toFixed(2)}×</span>
         </span>
       </label>
+
+      <div className="settings-capture-row">
+        <span className="settings-capture-label">{t.audioCacheLabel}</span>
+        <span className="muted">
+          {t.audioCacheSummary(cacheStats.files, formatBytes(cacheStats.bytes))}
+        </span>
+        <button
+          type="button"
+          disabled={cacheStats.files === 0}
+          onClick={() => void clearCache()}
+        >
+          {t.clearAudioCacheBtn}
+        </button>
+      </div>
+
+      {cacheNotice && <p className="status status--ok">{cacheNotice}</p>}
 
       {error && <p className="status status--fail">{t.speakFailed(error)}</p>}
 

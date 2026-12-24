@@ -303,6 +303,11 @@ const zh = {
   rescanVoices: "重新扫描系统嗓音",
   previewVoice: "试听",
   speechRateLabel: "语速",
+  audioCacheLabel: "音频缓存",
+  audioCacheSummary: (files: number, size: string) =>
+    files > 0 ? `${files} 个文件 · ${size}（自动上限 50 MB）` : "暂无缓存（自动上限 50 MB）",
+  clearAudioCacheBtn: "清理缓存",
+  audioCacheCleared: (files: number, size: string) => `已清理 ${files} 个音频缓存（释放 ${size}）。`,
   speakFailed: (e: string) => `朗读失败：${e}`,
   missingGoodVoice:
     "没找到高品质英语嗓音，现在念的是压缩版合成音，听感一般。到「系统设置 → 辅助功能 → 朗读内容 → 系统声音 → 管理声音 → 英语」下载 Ava、Zoe 或 Evan，装完点上面的刷新即可选到。",
@@ -644,6 +649,11 @@ const en: Dict = {
   rescanVoices: "Rescan system voices",
   previewVoice: "Preview",
   speechRateLabel: "Speed",
+  audioCacheLabel: "Audio Cache",
+  audioCacheSummary: (files: number, size: string) =>
+    files > 0 ? `${files} files · ${size} (auto-capped at 50 MB)` : "Empty (auto-capped at 50 MB)",
+  clearAudioCacheBtn: "Clear Cache",
+  audioCacheCleared: (files: number, size: string) => `Cleared ${files} cached audio files (${size} freed).`,
   speakFailed: (e: string) => `Speech failed: ${e}`,
   missingGoodVoice:
     "No Enhanced/Premium English voice found. Download Ava, Zoe, or Evan in macOS System Settings → Accessibility → Spoken Content → Manage Voices, then click Refresh.",

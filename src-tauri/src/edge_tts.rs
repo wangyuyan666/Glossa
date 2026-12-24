@@ -18,6 +18,7 @@ use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
 
 use crate::config;
+use crate::speech;
 
 pub const DEFAULT_EDGE_VOICE: &str = "en-US-AndrewMultilingualNeural";
 
@@ -26,8 +27,6 @@ const CHROMIUM_MAJOR_VERSION: &str = "143";
 const SEC_MS_GEC_VERSION: &str = "2-143.0.3650.75";
 const WIN_EPOCH_OFFSET_SECS: u64 = 11_644_473_600;
 const EDGE_TIMEOUT: Duration = Duration::from_secs(8);
-const AUDIO_CACHE_DIR: &str = "audio-cache";
-const MIN_AUDIO_BYTES: usize = 512;
 
 // ---- Sec-MS-GEC v2 (CS64 + Salted SHA-256) ----
 
@@ -461,7 +460,7 @@ pub async fn synthesize_bytes(text: &str, voice: &str) -> Result<Vec<u8>> {
 
     let _ = ws.close(None).await;
 
-    if audio.len() < MIN_AUDIO_BYTES {
+    if audio.len() < speech::MIN_AUDIO_BYTES {
         bail!("Edge TTS 返回音频为空");
     }
     Ok(audio)
@@ -474,11 +473,11 @@ pub async fn fetch_cached_audio(app: &AppHandle, text: &str, voice: &str) -> Opt
     } else {
         voice.trim()
     };
-    let cache_dir = config::config_dir(app).ok()?.join(AUDIO_CACHE_DIR);
+    let cache_dir = config::config_dir(app).ok()?.join(speech::AUDIO_CACHE_DIR);
     let path = cache_dir.join(cache_filename(text, voice));
 
     if let Ok(meta) = fs::metadata(&path) {
-        if meta.len() >= MIN_AUDIO_BYTES as u64 {
+        if meta.len() >= speech::MIN_AUDIO_BYTES as u64 {
             return Some(path);
         }
     }
@@ -495,14 +494,7 @@ pub async fn fetch_cached_audio(app: &AppHandle, text: &str, voice: &str) -> Opt
         }
     };
 
-    let _ = fs::create_dir_all(&cache_dir);
-    let tmp = path.with_extension("mp3.tmp");
-    if fs::write(&tmp, &bytes).is_ok() && fs::rename(&tmp, &path).is_ok() {
-        Some(path)
-    } else {
-        let _ = fs::remove_file(&tmp);
-        None
-    }
+    speech::write_cached_audio(&cache_dir, &path, &bytes)
 }
 
 #[cfg(test)]

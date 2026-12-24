@@ -1047,6 +1047,8 @@ pub fn run() {
             speech::list_voices,
             speech::speak,
             speech::stop_speaking,
+            speech::audio_cache_stats,
+            speech::clear_audio_cache,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

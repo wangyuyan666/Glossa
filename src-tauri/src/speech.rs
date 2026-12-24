@@ -23,13 +23,22 @@ use tokio::process::{Child, Command};
 use crate::config;
 use crate::state;
 
-/// 词典真人音频缓存目录名，位于 `~/Library/Application Support/Glossa/audio-cache`。
-const AUDIO_CACHE_DIR: &str = "audio-cache";
+/// 词典与 Edge TTS 共用的音频缓存目录名，位于 `~/Library/Application Support/Glossa/audio-cache`。
+pub const AUDIO_CACHE_DIR: &str = "audio-cache";
+/// 音频缓存自动淘汰上限（50 MB，约可存 2500–3500 条单词/例句）。
+const MAX_AUDIO_CACHE_BYTES: u64 = 50 * 1024 * 1024;
 /// 词典音频请求超时：保持紧凑，断网或慢网时尽快无缝回退到离线 `say`。
 const DICT_AUDIO_TIMEOUT: Duration = Duration::from_secs(3);
 /// 有效 MP3 音频的最小字节数，过滤掉服务端返回空响应或 HTML 报错页。
-const MIN_AUDIO_BYTES: usize = 512;
+pub const MIN_AUDIO_BYTES: usize = 512;
 const USER_AGENT: &str = "Glossa/1.0";
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioCacheStats {
+    pub files: usize,
+    pub bytes: u64,
+}
 
 /// `say -r` 的单位是词/分钟，不是倍率。这是它不带 `-r` 时的默认语速。
 const BASE_WORDS_PER_MINUTE: f32 = 175.0;
@@ -148,6 +157,104 @@ fn cache_filename(text: &str, accent: &str) -> String {
     format!("{accent}-{hash:016x}.mp3")
 }
 
+/// 原子写入音频缓存文件，并在总容量超出 `MAX_AUDIO_CACHE_BYTES` 时按最久未访问自动淘汰旧文件。
+pub fn write_cached_audio(cache_dir: &Path, path: &Path, bytes: &[u8]) -> Option<PathBuf> {
+    let _ = fs::create_dir_all(cache_dir);
+    let tmp = path.with_extension("mp3.tmp");
+    if fs::write(&tmp, bytes).is_ok() && fs::rename(&tmp, path).is_ok() {
+        prune_audio_cache(cache_dir, MAX_AUDIO_CACHE_BYTES);
+        Some(path.to_path_buf())
+    } else {
+        let _ = fs::remove_file(&tmp);
+        None
+    }
+}
+
+/// 当缓存目录总字节数超过 `max_bytes` 时，按最后访问/修改时间从旧到新清理，直到降回 85% 水位。
+fn prune_audio_cache(dir: &Path, max_bytes: u64) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
+    let mut total: u64 = 0;
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("mp3") {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        let len = meta.len();
+        let ts = meta
+            .accessed()
+            .or_else(|_| meta.modified())
+            .unwrap_or(std::time::UNIX_EPOCH);
+        total = total.saturating_add(len);
+        files.push((path, len, ts));
+    }
+
+    if total <= max_bytes {
+        return;
+    }
+
+    // 每次触发清理降到 85% 水位，避免贴着上限时每次写入都扫目录删文件。
+    let target = (max_bytes * 85) / 100;
+    files.sort_by_key(|(_, _, ts)| *ts);
+    for (path, len, _) in files {
+        if total <= target {
+            break;
+        }
+        if fs::remove_file(&path).is_ok() {
+            total = total.saturating_sub(len);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn audio_cache_stats(app: AppHandle) -> AudioCacheStats {
+    let Ok(dir) = config::config_dir(&app).map(|d| d.join(AUDIO_CACHE_DIR)) else {
+        return AudioCacheStats::default();
+    };
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return AudioCacheStats::default();
+    };
+    let mut stats = AudioCacheStats::default();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("mp3") {
+            continue;
+        }
+        if let Ok(meta) = entry.metadata() {
+            stats.files += 1;
+            stats.bytes = stats.bytes.saturating_add(meta.len());
+        }
+    }
+    stats
+}
+
+#[tauri::command]
+pub fn clear_audio_cache(app: AppHandle) -> Result<AudioCacheStats, String> {
+    let dir = config::config_dir(&app)
+        .map(|d| d.join(AUDIO_CACHE_DIR))
+        .map_err(|e| e.to_string())?;
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Ok(AudioCacheStats::default());
+    };
+    let mut cleared = AudioCacheStats::default();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let ext = path.extension().and_then(|e| e.to_str());
+        if matches!(ext, Some("mp3") | Some("tmp")) {
+            let len = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            if fs::remove_file(&path).is_ok() && ext == Some("mp3") {
+                cleared.files += 1;
+                cleared.bytes = cleared.bytes.saturating_add(len);
+            }
+        }
+    }
+    Ok(cleared)
+}
+
 /// 优先从本地缓存取词典真人 MP3，未命中时从有道 `dictvoice` 拉取并落盘缓存。
 /// 任何网络、超时或格式异常都返回 `None`，由调用方无缝回退到离线 `say`。
 async fn fetch_dict_audio(app: &AppHandle, text: &str, accent: &str) -> Option<PathBuf> {
@@ -196,14 +303,7 @@ async fn fetch_dict_audio(app: &AppHandle, text: &str, accent: &str) -> Option<P
         return None;
     }
 
-    let _ = fs::create_dir_all(&cache_dir);
-    let tmp = path.with_extension("mp3.tmp");
-    if fs::write(&tmp, &bytes).is_ok() && fs::rename(&tmp, &path).is_ok() {
-        Some(path)
-    } else {
-        let _ = fs::remove_file(&tmp);
-        None
-    }
+    write_cached_audio(&cache_dir, &path, &bytes)
 }
 
 fn spawn_afplay(path: &Path, rate: f32) -> std::io::Result<Child> {
@@ -424,5 +524,27 @@ mod tests {
             cache_filename("resilient", "us"),
             cache_filename("resilient", "uk")
         );
+    }
+
+    #[test]
+    fn prunes_oldest_audio_cache_files_over_limit() {
+        let dir = std::env::temp_dir().join(format!("glossa-cache-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.mp3");
+        let b = dir.join("b.mp3");
+        let c = dir.join("c.mp3");
+        fs::write(&a, vec![1u8; 600]).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        fs::write(&b, vec![2u8; 600]).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        fs::write(&c, vec![3u8; 600]).unwrap();
+
+        prune_audio_cache(&dir, 1_500);
+
+        // 1800 > 1500 -> 降到 <= 1275（85%），最老的 a.mp3 被删，b/c 保留
+        assert!(!a.exists());
+        assert!(b.exists());
+        assert!(c.exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

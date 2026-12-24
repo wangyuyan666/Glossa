@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type {
+  AudioCacheStats,
   ChatMessage,
   EudicWordbook,
   ExportBackupOutcome,
@@ -138,3 +139,7 @@ export const speak = (
 ) => invoke<void>("speak", { text, voice, rate, dictAudio, accent, engine, edgeVoice });
 
 export const stopSpeaking = () => invoke<void>("stop_speaking");
+
+export const audioCacheStats = () => invoke<AudioCacheStats>("audio_cache_stats");
+
+export const clearAudioCache = () => invoke<AudioCacheStats>("clear_audio_cache");

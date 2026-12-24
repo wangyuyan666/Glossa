@@ -286,6 +286,11 @@ export interface Voice {
   lang: string;
 }
 
+export interface AudioCacheStats {
+  files: number;
+  bytes: number;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
