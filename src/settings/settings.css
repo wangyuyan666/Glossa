@@ -2,8 +2,13 @@
    构建产物，样式表是同一份，不带前缀的通用类会互相串。 */
 
 .settings {
+  --settings-label-w: 100px;
   height: 100%;
   background: var(--bg-page);
+}
+
+:root[lang="en"] .settings {
+  --settings-label-w: 148px;
 }
 
 /* 左侧固定分类导航 + 右侧内容区，避免 8 张大卡堆成超长滚动页 */
@@ -192,7 +197,7 @@
 .provider label,
 .settings label.inline {
   display: grid;
-  grid-template-columns: 90px 1fr;
+  grid-template-columns: var(--settings-label-w) 1fr;
   align-items: center;
   gap: 10px;
   color: var(--fg-muted);
@@ -203,7 +208,7 @@
    值列另外限宽——单独一个「解释语言」拉满整卡宽度并不好填 */
 .settings label.inline {
   width: 100%;
-  grid-template-columns: 90px minmax(0, 300px);
+  grid-template-columns: var(--settings-label-w) minmax(0, 300px);
 }
 
 /* 下拉 + 刷新 + 试听。三者统一 34px 等高，彻底避免图标按钮比下拉框矮一截 */
@@ -310,7 +315,7 @@
 
 /* 文件路径很长，这条要占满 */
 .settings label.inline--wide {
-  grid-template-columns: 90px minmax(0, 1fr);
+  grid-template-columns: var(--settings-label-w) minmax(0, 1fr);
 }
 
 .provider input,
@@ -357,7 +362,7 @@
 
 .provider__test {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
+  grid-template-columns: var(--settings-label-w) minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   color: var(--fg-muted);
@@ -843,9 +848,10 @@
 }
 
 .settings-capture-label {
-  width: 90px;
+  width: var(--settings-label-w);
   flex: none;
   color: var(--fg-muted);
+  white-space: nowrap;
 }
 
 .settings-capture-row button,
