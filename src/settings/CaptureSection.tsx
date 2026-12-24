@@ -320,37 +320,42 @@ export function CaptureSection({
         <h2>{t.popclipHeading}</h2>
         <p className="muted">{t.popclipDesc}</p>
 
-        <label className="inline">
-          {t.listenPort}
-          <input
-            type="number"
-            value={port}
-            onChange={(e) => onPatch({ port: Number(e.target.value) || 8765 })}
-          />
-        </label>
-        <p className="muted">{t.portRestartHint}</p>
+        <div className="settings-capture-box">
+          <div className="settings-capture-row">
+            <label className="settings-capture-label" htmlFor="popclip-port">
+              {t.listenPort}
+            </label>
+            <input
+              id="popclip-port"
+              type="number"
+              className="settings-port-input"
+              value={port}
+              onChange={(e) => onPatch({ port: Number(e.target.value) || 8765 })}
+            />
+            <button type="button" onClick={() => void install()}>
+              {t.installPopclip}
+            </button>
+          </div>
+          <p className="muted">{t.portRestartHint}</p>
 
-        {portDirty && (
-          <p className="status status--fail">{t.portDirtyHint(port)}</p>
-        )}
+          {portDirty && (
+            <p className="status status--fail">{t.portDirtyHint(port)}</p>
+          )}
 
-        <button type="button" onClick={() => void install()}>
-          {t.installPopclip}
-        </button>
+          {hasPopclip === false && status.kind === "idle" && (
+            <p className="status status--fail">
+              {t.popclipMissingPrefix}{" "}
+              <a href="https://www.popclip.app/" target="_blank" rel="noreferrer">
+                popclip.app
+              </a>{" "}
+              {t.popclipMissingSuffix}
+            </p>
+          )}
 
-        {hasPopclip === false && status.kind === "idle" && (
-          <p className="status status--fail">
-            {t.popclipMissingPrefix}{" "}
-            <a href="https://www.popclip.app/" target="_blank" rel="noreferrer">
-              popclip.app
-            </a>{" "}
-            {t.popclipMissingSuffix}
-          </p>
-        )}
-
-        {status.kind !== "idle" && (
-          <p className={`status status--${status.kind}`}>{status.message}</p>
-        )}
+          {status.kind !== "idle" && (
+            <p className={`status status--${status.kind}`}>{status.message}</p>
+          )}
+        </div>
       </section>
     </>
   );

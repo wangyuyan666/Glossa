@@ -215,6 +215,7 @@
   justify-self: start;
 }
 
+.settings-port-input,
 .settings label.inline input[type="number"] {
   width: 120px;
   justify-self: start;
