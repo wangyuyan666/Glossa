@@ -1,6 +1,7 @@
 mod backup;
 mod capture;
 mod config;
+mod edge_tts;
 mod eudic;
 mod first_mouse;
 mod history;

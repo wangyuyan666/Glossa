@@ -14,7 +14,14 @@ import {
   voiceSnapshot,
   voiceTier,
 } from "../lib/speech";
-import type { PronunciationAccent, Settings as SettingsData, Voice } from "../lib/types";
+import {
+  DEFAULT_EDGE_VOICE,
+  EDGE_VOICES,
+  type PronunciationAccent,
+  type Settings as SettingsData,
+  type SpeechEngine,
+  type Voice,
+} from "../lib/types";
 import { IconChevronDown, IconRefresh } from "../ui/icons";
 
 interface Props {
@@ -51,6 +58,8 @@ export function SpeechSection({ settings, onPatch }: Props) {
 
   const dictAudioEnabled = settings.dictAudioEnabled ?? true;
   const dictAccent: PronunciationAccent = settings.dictAccent ?? "us";
+  const speechEngine: SpeechEngine = settings.speechEngine ?? "system";
+  const edgeVoice = settings.edgeVoice || DEFAULT_EDGE_VOICE;
 
   useEffect(() => loadVoices(), []);
 
@@ -61,8 +70,10 @@ export function SpeechSection({ settings, onPatch }: Props) {
       rate,
       dictAudio: dictAudioEnabled,
       accent: dictAccent,
+      engine: speechEngine,
+      edgeVoice,
     });
-  }, [settings.voice, rate, dictAudioEnabled, dictAccent]);
+  }, [settings.voice, rate, dictAudioEnabled, dictAccent, speechEngine, edgeVoice]);
 
   const voices = sortVoices(all, "en-US");
   const auto = pickVoice(voices, "en-US");
@@ -124,33 +135,77 @@ export function SpeechSection({ settings, onPatch }: Props) {
       )}
 
       <label className="inline inline--wide">
-        {t.voiceLabel}
-        <span className="voice-field">
-          <span className="select-field">
-            <select
-              value={settings.voice ?? ""}
-              onChange={(e) => onPatch({ voice: e.target.value || null })}
-            >
-              <option value="">
-                {t.voiceAuto}
-                {auto ? ` (${voiceLabel(auto, tiers)})` : ""}
-              </option>
-              {voices.map((voice) => (
-                <option key={voice.name} value={voice.name}>
-                  {voiceLabel(voice, tiers)}
-                </option>
-              ))}
-            </select>
-            <IconChevronDown className="select-field__arrow" />
-          </span>
-          <button type="button" className="icon-btn" title={t.rescanVoices} onClick={rescan}>
-            <IconRefresh />
-          </button>
-          <button type="button" onClick={preview}>
-            {t.previewVoice}
-          </button>
+        {t.speechEngineLabel}
+        <span className="select-field">
+          <select
+            value={speechEngine}
+            onChange={(e) =>
+              onPatch({ speechEngine: e.target.value as SpeechEngine })
+            }
+          >
+            <option value="system">{t.speechEngineSystem}</option>
+            <option value="edge">{t.speechEngineEdge}</option>
+          </select>
+          <IconChevronDown className="select-field__arrow" />
         </span>
       </label>
+
+      {speechEngine === "edge" ? (
+        <>
+          <div className="settings-capture-row">
+            <label className="settings-capture-label" htmlFor="edge-voice">
+              {t.edgeVoiceLabel}
+            </label>
+            <span className="select-field">
+              <select
+                id="edge-voice"
+                value={edgeVoice}
+                onChange={(e) => onPatch({ edgeVoice: e.target.value })}
+              >
+                {EDGE_VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+              <IconChevronDown className="select-field__arrow" />
+            </span>
+            <button type="button" onClick={preview}>
+              {t.previewVoice}
+            </button>
+          </div>
+          <p className="muted">{t.edgeHint}</p>
+        </>
+      ) : (
+        <label className="inline inline--wide">
+          {t.voiceLabel}
+          <span className="voice-field">
+            <span className="select-field">
+              <select
+                value={settings.voice ?? ""}
+                onChange={(e) => onPatch({ voice: e.target.value || null })}
+              >
+                <option value="">
+                  {t.voiceAuto}
+                  {auto ? ` (${voiceLabel(auto, tiers)})` : ""}
+                </option>
+                {voices.map((voice) => (
+                  <option key={voice.name} value={voice.name}>
+                    {voiceLabel(voice, tiers)}
+                  </option>
+                ))}
+              </select>
+              <IconChevronDown className="select-field__arrow" />
+            </span>
+            <button type="button" className="icon-btn" title={t.rescanVoices} onClick={rescan}>
+              <IconRefresh />
+            </button>
+            <button type="button" onClick={preview}>
+              {t.previewVoice}
+            </button>
+          </span>
+        </label>
+      )}
 
       <label className="inline inline--wide">
         {t.speechRateLabel}
@@ -171,7 +226,7 @@ export function SpeechSection({ settings, onPatch }: Props) {
 
       {error && <p className="status status--fail">{t.speakFailed(error)}</p>}
 
-      {missingGoodVoice && (
+      {speechEngine === "system" && missingGoodVoice && (
         <p className="status status--fail">{t.missingGoodVoice}</p>
       )}
     </section>

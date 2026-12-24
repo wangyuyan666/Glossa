@@ -10,7 +10,12 @@
  */
 
 import * as api from "./api";
-import type { PronunciationAccent, Voice } from "./types";
+import {
+  DEFAULT_EDGE_VOICE,
+  type PronunciationAccent,
+  type SpeechEngine,
+  type Voice,
+} from "./types";
 
 /** 挑嗓子只看这两个字段，单测里不必造完整的 Voice。 */
 export interface VoiceLike {
@@ -160,6 +165,8 @@ let preferredVoice: string | null = null;
 let rate = 1;
 let dictAudioEnabled = true;
 let dictAccent: PronunciationAccent = "us";
+let speechEngine: SpeechEngine = "system";
+let edgeVoice: string = DEFAULT_EDGE_VOICE;
 let speaking: string | null = null;
 
 const voiceListeners = new Set<() => void>();
@@ -179,11 +186,15 @@ export function configure(options: {
   rate?: number;
   dictAudio?: boolean;
   accent?: PronunciationAccent;
+  engine?: SpeechEngine;
+  edgeVoice?: string;
 }): void {
   if (options.voice !== undefined) preferredVoice = options.voice || null;
   if (options.rate !== undefined) rate = clampRate(options.rate);
   if (options.dictAudio !== undefined) dictAudioEnabled = options.dictAudio;
   if (options.accent !== undefined) dictAccent = options.accent;
+  if (options.engine !== undefined) speechEngine = options.engine;
+  if (options.edgeVoice !== undefined) edgeVoice = options.edgeVoice || DEFAULT_EDGE_VOICE;
 }
 
 /**
@@ -256,7 +267,15 @@ export function speak(id: string, text: string): Promise<void> {
   const resolved = pickVoice(allVoices, "en-US", preferredVoice);
   setSpeaking(id);
   return api
-    .speak(text, resolved?.name ?? null, rate, dictAudioEnabled, dictAccent)
+    .speak(
+      text,
+      resolved?.name ?? null,
+      rate,
+      dictAudioEnabled,
+      dictAccent,
+      speechEngine,
+      edgeVoice,
+    )
     .finally(() => {
       // 期间可能已经换人念了，别把接任者的状态清掉。
       if (speaking === id) setSpeaking(null);

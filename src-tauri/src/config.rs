@@ -131,6 +131,15 @@ pub struct RoleBinding {
     pub model: String,
 }
 
+/// 朗读引擎：系统离线 `say` 或微软 Edge Neural TTS（在线免费，失败自动回退 `say`）。
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SpeechEngine {
+    #[default]
+    System,
+    Edge,
+}
+
 /// 词典真人发音口音偏好（美音 / 英音）。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -208,6 +217,12 @@ pub struct Settings {
     /// 词典真人发音口音：美音（us）或英音（uk）。
     #[serde(default)]
     pub dict_accent: PronunciationAccent,
+    /// 整句/例句朗读引擎：系统离线（system）或 Edge Neural TTS（edge）。
+    #[serde(default)]
+    pub speech_engine: SpeechEngine,
+    /// Edge Neural TTS 嗓音名，如 `en-US-AndrewMultilingualNeural`。
+    #[serde(default = "default_edge_voice")]
+    pub edge_voice: String,
 
     /// 是否启用全局快捷键取词（阶段二）。默认关闭，打开时才申请辅助功能权限。
     #[serde(default)]
@@ -252,6 +267,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_edge_voice() -> String {
+    crate::edge_tts::DEFAULT_EDGE_VOICE.to_string()
+}
+
 fn default_capture_shortcut() -> String {
     crate::capture::DEFAULT_SHORTCUT.to_string()
 }
@@ -286,6 +305,8 @@ impl Default for Settings {
             speech_rate: default_speech_rate(),
             dict_audio_enabled: true,
             dict_accent: PronunciationAccent::default(),
+            speech_engine: SpeechEngine::default(),
+            edge_voice: default_edge_voice(),
             shortcut_enabled: false,
             capture_shortcut: default_capture_shortcut(),
             toggle_shortcut_enabled: false,

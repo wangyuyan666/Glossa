@@ -93,6 +93,8 @@ export function Main() {
           rate: s.speechRate,
           dictAudio: s.dictAudioEnabled ?? true,
           accent: s.dictAccent ?? "us",
+          engine: s.speechEngine ?? "system",
+          edgeVoice: s.edgeVoice,
         });
       });
       // 嗓子列表用来兜「配置里那个嗓子已经被卸载了」，见 speech.speak。

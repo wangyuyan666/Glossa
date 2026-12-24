@@ -133,6 +133,8 @@ export const speak = (
   rate: number,
   dictAudio = true,
   accent: "us" | "uk" = "us",
-) => invoke<void>("speak", { text, voice, rate, dictAudio, accent });
+  engine: "system" | "edge" = "system",
+  edgeVoice?: string,
+) => invoke<void>("speak", { text, voice, rate, dictAudio, accent, engine, edgeVoice });
 
 export const stopSpeaking = () => invoke<void>("stop_speaking");

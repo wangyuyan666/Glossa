@@ -12,6 +12,7 @@ import type {
 } from "../lib/types";
 import {
   DEFAULT_CAPTURE_SHORTCUT,
+  DEFAULT_EDGE_VOICE,
   DEFAULT_TOGGLE_SHORTCUT,
   PROTOCOL_DEFAULT_BASE_URL,
 } from "../lib/types";
@@ -57,6 +58,8 @@ const EMPTY: SettingsData = {
   speechRate: 1,
   dictAudioEnabled: true,
   dictAccent: "us",
+  speechEngine: "system",
+  edgeVoice: DEFAULT_EDGE_VOICE,
   shortcutEnabled: false,
   captureShortcut: DEFAULT_CAPTURE_SHORTCUT,
   toggleShortcutEnabled: false,

@@ -6,6 +6,21 @@ export type ChainLookupMode = "followUp" | "newLookup";
 
 export type PronunciationAccent = "us" | "uk";
 
+export type SpeechEngine = "system" | "edge";
+
+export const DEFAULT_EDGE_VOICE = "en-US-AndrewMultilingualNeural";
+
+export const EDGE_VOICES: { id: string; label: string }[] = [
+  { id: "en-US-AndrewMultilingualNeural", label: "Andrew (US · Male)" },
+  { id: "en-US-AvaMultilingualNeural", label: "Ava (US · Female)" },
+  { id: "en-US-AriaNeural", label: "Aria (US · Female)" },
+  { id: "en-US-EmmaMultilingualNeural", label: "Emma (US · Female)" },
+  { id: "en-US-BrianMultilingualNeural", label: "Brian (US · Male)" },
+  { id: "en-GB-SoniaNeural", label: "Sonia (UK · Female)" },
+  { id: "en-GB-RyanNeural", label: "Ryan (UK · Male)" },
+  { id: "en-AU-NatashaNeural", label: "Natasha (AU · Female)" },
+];
+
 export interface Provider {
   id: string;
   name: string;
@@ -134,6 +149,10 @@ export interface Settings {
   dictAudioEnabled: boolean;
   /** 词典真人发音口音偏好 */
   dictAccent: PronunciationAccent;
+  /** 整句/例句朗读引擎 */
+  speechEngine: SpeechEngine;
+  /** Edge Neural TTS 嗓音 ID */
+  edgeVoice: string;
 
   /** 是否启用全局快捷键取词（阶段二）。默认关闭，打开时才申请辅助功能权限 */
   shortcutEnabled: boolean;

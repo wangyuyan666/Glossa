@@ -260,13 +260,30 @@ pub async fn speak(
     rate: f32,
     dict_audio: Option<bool>,
     accent: Option<String>,
+    engine: Option<String>,
+    edge_voice: Option<String>,
 ) -> Result<(), String> {
     let use_dict = dict_audio.unwrap_or(true) && is_dict_eligible(&text);
     let accent_str = accent.as_deref().unwrap_or("us");
+    let use_edge = engine
+        .as_deref()
+        .map(|s| s.eq_ignore_ascii_case("edge"))
+        .unwrap_or(false);
 
     let mut child = None;
     if use_dict {
         if let Some(path) = fetch_dict_audio(&app, &text, accent_str).await {
+            if let Ok(c) = spawn_afplay(&path, rate) {
+                child = Some(c);
+            }
+        }
+    }
+
+    if child.is_none() && use_edge {
+        let ev = edge_voice
+            .as_deref()
+            .unwrap_or(crate::edge_tts::DEFAULT_EDGE_VOICE);
+        if let Some(path) = crate::edge_tts::fetch_cached_audio(&app, &text, ev).await {
             if let Ok(c) = spawn_afplay(&path, rate) {
                 child = Some(c);
             }
