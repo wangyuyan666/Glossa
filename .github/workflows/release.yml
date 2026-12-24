@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-publish:
-    runs-on: macos-latest
+    runs-on: macos-14
 
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +23,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: aarch64-apple-darwin
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -65,22 +65,13 @@ jobs:
         with:
           args: --target aarch64-apple-darwin --bundles dmg
 
-      - name: Build Intel (x64) DMG
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: --target x86_64-apple-darwin --bundles dmg
-
-      - name: Collect and rename DMGs
+      - name: Collect and rename DMG
         run: |
           set -euo pipefail
           mkdir -p dmg
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           arm_src=$(ls src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg | head -n1)
-          x64_src=$(ls src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg | head -n1)
           cp "$arm_src" "dmg/Glossa_${version}_aarch64.dmg"
-          cp "$x64_src" "dmg/Glossa_${version}_x64.dmg"
           ls -lh dmg
 
       - name: Publish to GitHub Release
@@ -94,4 +85,3 @@ jobs:
             Unsigned build. First launch: right-click the app → **Open** → **Open** to bypass Gatekeeper.
 
             - `Glossa_<version>_aarch64.dmg` — Apple Silicon (M1/M2/M3/M4)
-            - `Glossa_<version>_x64.dmg` — Intel
