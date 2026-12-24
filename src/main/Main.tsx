@@ -88,7 +88,12 @@ export function Main() {
         setChainLookupMode(s.chainLookupMode ?? "followUp");
         setNativeLanguage(s.nativeLanguage || "中文");
         setUiLanguage(s.uiLanguage ?? "system");
-        speech.configure({ voice: s.voice, rate: s.speechRate });
+        speech.configure({
+          voice: s.voice,
+          rate: s.speechRate,
+          dictAudio: s.dictAudioEnabled ?? true,
+          accent: s.dictAccent ?? "us",
+        });
       });
       // 嗓子列表用来兜「配置里那个嗓子已经被卸载了」，见 speech.speak。
       speech.loadVoices();

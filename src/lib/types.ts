@@ -4,6 +4,8 @@ export type UiLanguage = "system" | "en" | "zh";
 
 export type ChainLookupMode = "followUp" | "newLookup";
 
+export type PronunciationAccent = "us" | "uk";
+
 export interface Provider {
   id: string;
   name: string;
@@ -128,6 +130,10 @@ export interface Settings {
   voice: string | null;
   /** 朗读语速，1 是正常速度 */
   speechRate: number;
+  /** 单词 / 短词组是否优先使用词典真人发音（离线或整句自动回退系统合成音） */
+  dictAudioEnabled: boolean;
+  /** 词典真人发音口音偏好 */
+  dictAccent: PronunciationAccent;
 
   /** 是否启用全局快捷键取词（阶段二）。默认关闭，打开时才申请辅助功能权限 */
   shortcutEnabled: boolean;

@@ -14,7 +14,7 @@ import {
   voiceSnapshot,
   voiceTier,
 } from "../lib/speech";
-import type { Settings as SettingsData, Voice } from "../lib/types";
+import type { PronunciationAccent, Settings as SettingsData, Voice } from "../lib/types";
 import { IconChevronDown, IconRefresh } from "../ui/icons";
 
 interface Props {
@@ -24,6 +24,8 @@ interface Props {
 
 /** 试听句：长短适中，含常见连读和一个多音节词，够听出嗓子之间的差别。 */
 const SAMPLE = "The quick brown fox jumps over the lazy dog.";
+/** 词典真人发音试听词：美音/英音差别明显。 */
+const WORD_SAMPLE = "schedule";
 
 /** 下拉里的显示名：把 macOS 的档位后缀换成当前界面语言。 */
 function voiceLabel(voice: Voice, tiers: [string, string, string]): string {
@@ -47,12 +49,20 @@ export function SpeechSection({ settings, onPatch }: Props) {
   const rate = clampRate(settings.speechRate);
   const fillPercent = ((rate - MIN_RATE) / (MAX_RATE - MIN_RATE)) * 100;
 
+  const dictAudioEnabled = settings.dictAudioEnabled ?? true;
+  const dictAccent: PronunciationAccent = settings.dictAccent ?? "us";
+
   useEffect(() => loadVoices(), []);
 
   // 试听放的必须是表单里当前这套，不是已落盘那套，否则调完听不出变化。
   useEffect(() => {
-    configure({ voice: settings.voice, rate });
-  }, [settings.voice, rate]);
+    configure({
+      voice: settings.voice,
+      rate,
+      dictAudio: dictAudioEnabled,
+      accent: dictAccent,
+    });
+  }, [settings.voice, rate, dictAudioEnabled, dictAccent]);
 
   const voices = sortVoices(all, "en-US");
   const auto = pickVoice(voices, "en-US");
@@ -65,6 +75,11 @@ export function SpeechSection({ settings, onPatch }: Props) {
     void speak("settings-preview", SAMPLE).catch((e) => setError(String(e)));
   };
 
+  const previewWord = () => {
+    setError(null);
+    void speak("settings-preview-word", WORD_SAMPLE).catch((e) => setError(String(e)));
+  };
+
   const rescan = () => {
     setError(null);
     loadVoices(true);
@@ -74,6 +89,39 @@ export function SpeechSection({ settings, onPatch }: Props) {
     <section className="settings-card">
       <h2>{t.speechHeading}</h2>
       <p className="muted">{t.speechDesc}</p>
+
+      <label className="settings-capture-toggle">
+        <input
+          type="checkbox"
+          checked={dictAudioEnabled}
+          onChange={(e) => onPatch({ dictAudioEnabled: e.target.checked })}
+        />
+        <span>{t.dictAudioEnable}</span>
+      </label>
+
+      {dictAudioEnabled && (
+        <div className="settings-capture-row">
+          <label className="settings-capture-label" htmlFor="dict-accent">
+            {t.dictAccentLabel}
+          </label>
+          <span className="select-field">
+            <select
+              id="dict-accent"
+              value={dictAccent}
+              onChange={(e) =>
+                onPatch({ dictAccent: e.target.value as PronunciationAccent })
+              }
+            >
+              <option value="us">{t.dictAccentUs}</option>
+              <option value="uk">{t.dictAccentUk}</option>
+            </select>
+            <IconChevronDown className="select-field__arrow" />
+          </span>
+          <button type="button" onClick={previewWord}>
+            {t.previewWord}
+          </button>
+        </div>
+      )}
 
       <label className="inline inline--wide">
         {t.voiceLabel}

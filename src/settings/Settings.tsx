@@ -55,6 +55,8 @@ const EMPTY: SettingsData = {
   activeChat: null,
   voice: null,
   speechRate: 1,
+  dictAudioEnabled: true,
+  dictAccent: "us",
   shortcutEnabled: false,
   captureShortcut: DEFAULT_CAPTURE_SHORTCUT,
   toggleShortcutEnabled: false,

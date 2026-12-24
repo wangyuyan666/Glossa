@@ -127,7 +127,12 @@ export const dismissMain = () => invoke<void>("dismiss_main");
 export const listVoices = () => invoke<Voice[]>("list_voices");
 
 /** 念完（或被打断）才 resolve，前端靠它决定喇叭何时熄灭。 */
-export const speak = (text: string, voice: string | null, rate: number) =>
-  invoke<void>("speak", { text, voice, rate });
+export const speak = (
+  text: string,
+  voice: string | null,
+  rate: number,
+  dictAudio = true,
+  accent: "us" | "uk" = "us",
+) => invoke<void>("speak", { text, voice, rate, dictAudio, accent });
 
 export const stopSpeaking = () => invoke<void>("stop_speaking");

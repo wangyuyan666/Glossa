@@ -10,7 +10,7 @@
  */
 
 import * as api from "./api";
-import type { Voice } from "./types";
+import type { PronunciationAccent, Voice } from "./types";
 
 /** 挑嗓子只看这两个字段，单测里不必造完整的 Voice。 */
 export interface VoiceLike {
@@ -45,13 +45,66 @@ export function voiceTier(name: string): number {
   return 0;
 }
 
-/** 一池嗓子里挑最好的：先比音质档位，同档按名字定序，保证每次挑的是同一个。 */
+/** macOS 预装的趣味/音效嗓，不应在「自动」模式下被选中，列表中也压到最后。 */
+const NOVELTY_VOICES = new Set([
+  "albert",
+  "bad news",
+  "bahh",
+  "bells",
+  "boing",
+  "bubbles",
+  "cellos",
+  "good news",
+  "jester",
+  "organ",
+  "superstar",
+  "trinoids",
+  "whisper",
+  "wobble",
+  "zarvox",
+]);
+
+/** 未下载 Premium/Enhanced 时的常见标准人声，优先于其他未知 compact 嗓。 */
+const PREFERRED_STANDARD_VOICES = new Set([
+  "samantha",
+  "alex",
+  "ava",
+  "zoe",
+  "evan",
+  "allison",
+  "susan",
+  "daniel",
+  "karen",
+  "moira",
+  "tessa",
+]);
+
+function baseVoiceName(name: string): string {
+  return name.replace(/\s*\(.*$/, "").trim().toLowerCase();
+}
+
+export function isNoveltyVoice(name: string): boolean {
+  return NOVELTY_VOICES.has(baseVoiceName(name));
+}
+
+function isPreferredStandardVoice(name: string): boolean {
+  return PREFERRED_STANDARD_VOICES.has(baseVoiceName(name));
+}
+
+function compareVoices(a: VoiceLike, b: VoiceLike): number {
+  const noveltyDiff = Number(isNoveltyVoice(a.name)) - Number(isNoveltyVoice(b.name));
+  if (noveltyDiff !== 0) return noveltyDiff;
+  const tierDiff = voiceTier(b.name) - voiceTier(a.name);
+  if (tierDiff !== 0) return tierDiff;
+  const stdDiff =
+    Number(isPreferredStandardVoice(b.name)) - Number(isPreferredStandardVoice(a.name));
+  if (stdDiff !== 0) return stdDiff;
+  return a.name.localeCompare(b.name);
+}
+
+/** 一池嗓子里挑最好的：避开趣味音 → 音质档位 → 常见标准人声 → 名字定序。 */
 function bestOf<T extends VoiceLike>(pool: readonly T[]): T | null {
-  return (
-    [...pool].sort(
-      (a, b) => voiceTier(b.name) - voiceTier(a.name) || a.name.localeCompare(b.name),
-    )[0] ?? null
-  );
+  return [...pool].sort(compareVoices)[0] ?? null;
 }
 
 /**
@@ -94,9 +147,7 @@ export function sortVoices<T extends VoiceLike>(
   const family = normalizeLang(lang).split("-")[0];
   return voices
     .filter((voice) => normalizeLang(voice.lang).split("-")[0] === family)
-    .sort(
-      (a, b) => voiceTier(b.name) - voiceTier(a.name) || a.name.localeCompare(b.name),
-    );
+    .sort(compareVoices);
 }
 
 // ---------------------------------------------------------------- 运行时状态
@@ -107,6 +158,8 @@ let allVoices: Voice[] = NO_VOICES;
 let loading: Promise<void> | null = null;
 let preferredVoice: string | null = null;
 let rate = 1;
+let dictAudioEnabled = true;
+let dictAccent: PronunciationAccent = "us";
 let speaking: string | null = null;
 
 const voiceListeners = new Set<() => void>();
@@ -124,9 +177,13 @@ function notify(listeners: Set<() => void>) {
 export function configure(options: {
   voice?: string | null;
   rate?: number;
+  dictAudio?: boolean;
+  accent?: PronunciationAccent;
 }): void {
   if (options.voice !== undefined) preferredVoice = options.voice || null;
   if (options.rate !== undefined) rate = clampRate(options.rate);
+  if (options.dictAudio !== undefined) dictAudioEnabled = options.dictAudio;
+  if (options.accent !== undefined) dictAccent = options.accent;
 }
 
 /**
@@ -198,10 +255,12 @@ export function speak(id: string, text: string): Promise<void> {
   // 系统默认嗓。让「卸载了一个嗓子」变成音色变了，而不是发音整个坏掉。
   const resolved = pickVoice(allVoices, "en-US", preferredVoice);
   setSpeaking(id);
-  return api.speak(text, resolved?.name ?? null, rate).finally(() => {
-    // 期间可能已经换人念了，别把接任者的状态清掉。
-    if (speaking === id) setSpeaking(null);
-  });
+  return api
+    .speak(text, resolved?.name ?? null, rate, dictAudioEnabled, dictAccent)
+    .finally(() => {
+      // 期间可能已经换人念了，别把接任者的状态清掉。
+      if (speaking === id) setSpeaking(null);
+    });
 }
 
 export function cancel(): void {

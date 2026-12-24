@@ -283,8 +283,13 @@ const zh = {
 
   // ---- 发音与欧路 ----
   speechHeading: "发音",
-  speechDesc: "朗读用 macOS 自带的语音合成，不联网，离线可用。",
-  voiceLabel: "嗓音",
+  speechDesc: "单词和短词组可优先使用词典真人发音并本地缓存；整句、例句或离线时自动使用 macOS 系统语音合成。",
+  dictAudioEnable: "单词 / 短词组优先使用词典真人发音（自动缓存，离线或整句回退系统嗓音）",
+  dictAccentLabel: "词典口音",
+  dictAccentUs: "美音 (US)",
+  dictAccentUk: "英音 (UK)",
+  previewWord: "试听单词",
+  voiceLabel: "系统嗓音",
   voiceAuto: "自动",
   voiceEnhanced: "增强",
   voicePremium: "高品质",
@@ -609,8 +614,15 @@ const en: Dict = {
 
   // ---- Speech & Eudic ----
   speechHeading: "Speech",
-  speechDesc: "Uses macOS built-in speech synthesis—works offline.",
-  voiceLabel: "Voice",
+  speechDesc:
+    "Words and short phrases can use real dictionary audio (cached locally); sentences, examples, and offline playback automatically use macOS speech synthesis.",
+  dictAudioEnable:
+    "Use real dictionary audio for words & short phrases (falls back to system voice offline or for sentences)",
+  dictAccentLabel: "Accent",
+  dictAccentUs: "US English",
+  dictAccentUk: "UK English",
+  previewWord: "Preview Word",
+  voiceLabel: "System Voice",
   voiceAuto: "Auto",
   voiceEnhanced: "Enhanced",
   voicePremium: "Premium",

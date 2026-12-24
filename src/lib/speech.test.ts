@@ -45,6 +45,16 @@ describe("pickVoice", () => {
     expect(pickVoice(voices, "en-US")?.name).toBe("Ava (Premium)");
     expect(pickVoice([...voices].reverse(), "en-US")?.name).toBe("Ava (Premium)");
   });
+
+  it("avoids macOS novelty voices and prefers standard human voices when no premium voice is installed", () => {
+    const voices = [
+      voice("Albert", "en-US"),
+      voice("Bad News", "en-US"),
+      voice("Bahh", "en-US"),
+      voice("Samantha", "en-US"),
+    ];
+    expect(pickVoice(voices, "en-US")?.name).toBe("Samantha");
+  });
 });
 
 describe("voiceTier", () => {
@@ -60,8 +70,9 @@ describe("voiceTier", () => {
 });
 
 describe("sortVoices", () => {
-  it("keeps the whole language family but floats the good ones up", () => {
+  it("keeps the whole language family, floats good voices up, and sinks novelty voices to the bottom", () => {
     const voices = [
+      voice("Albert", "en-US"),
       voice("Zarvox", "en-US"),
       voice("Daniel", "en-GB"),
       voice("Ava (Premium)", "en-US"),
@@ -72,6 +83,7 @@ describe("sortVoices", () => {
       "Ava (Premium)",
       "Daniel",
       "Karen",
+      "Albert",
       "Zarvox",
     ]);
   });

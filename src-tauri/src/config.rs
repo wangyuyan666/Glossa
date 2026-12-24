@@ -131,6 +131,15 @@ pub struct RoleBinding {
     pub model: String,
 }
 
+/// 词典真人发音口音偏好（美音 / 英音）。
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PronunciationAccent {
+    #[default]
+    Us,
+    Uk,
+}
+
 /// 欧路词典开放 API 配置。Token 与 API key 一样明文存于 0600 的 settings.json 中。
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -193,6 +202,12 @@ pub struct Settings {
     /// 朗读语速，1.0 是正常速度。学英语常用 0.8 上下，所以做成可调而不是写死。
     #[serde(default = "default_speech_rate")]
     pub speech_rate: f32,
+    /// 单词 / 短词组是否优先使用词典真人发音（离线或整句自动回退系统 `say`）。
+    #[serde(default = "default_true")]
+    pub dict_audio_enabled: bool,
+    /// 词典真人发音口音：美音（us）或英音（uk）。
+    #[serde(default)]
+    pub dict_accent: PronunciationAccent,
 
     /// 是否启用全局快捷键取词（阶段二）。默认关闭，打开时才申请辅助功能权限。
     #[serde(default)]
@@ -233,6 +248,10 @@ fn default_speech_rate() -> f32 {
     1.0
 }
 
+fn default_true() -> bool {
+    true
+}
+
 fn default_capture_shortcut() -> String {
     crate::capture::DEFAULT_SHORTCUT.to_string()
 }
@@ -265,6 +284,8 @@ impl Default for Settings {
             active_chat: None,
             voice: None,
             speech_rate: default_speech_rate(),
+            dict_audio_enabled: true,
+            dict_accent: PronunciationAccent::default(),
             shortcut_enabled: false,
             capture_shortcut: default_capture_shortcut(),
             toggle_shortcut_enabled: false,
