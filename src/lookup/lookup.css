@@ -516,6 +516,17 @@
   padding-left: 20px;
 }
 
+.turn__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.turn__actions .speak {
+  margin-left: 0;
+}
+
 .dots {
   color: var(--fg-muted);
   animation: pulse 1.2s ease-in-out infinite;

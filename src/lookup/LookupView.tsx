@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import * as api from "../lib/api";
@@ -7,6 +7,8 @@ import { useI18n } from "../lib/i18n";
 import * as speech from "../lib/speech";
 import {
   IconBookPlus,
+  IconCheckCircle,
+  IconCopy,
   IconRefresh,
   IconSpinner,
   IconStar,
@@ -19,6 +21,7 @@ import {
 } from "./ExplanationCard";
 import { SpeakButton } from "./SpeakButton";
 import { ThinkingNote } from "./ThinkingNote";
+import { extractSpeakableEnglish, stripMarkdown } from "./turnSpeech";
 import type { useLookup } from "./useLookup";
 
 interface Props {
@@ -48,6 +51,90 @@ function splitHighlight(context: string, word: string): [string, string, string]
     context.slice(idx, idx + needle.length),
     context.slice(idx + needle.length),
   ];
+}
+
+/** 从 React children 递归提取纯文本，供判断是否挂载行内英文例句朗读按钮。 */
+function extractNodeText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractNodeText).join("");
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return extractNodeText(node.props.children);
+  }
+  return "";
+}
+
+function hasParagraphChild(node: ReactNode): boolean {
+  if (Array.isArray(node)) return node.some(hasParagraphChild);
+  return isValidElement(node) && node.type === "p";
+}
+
+function AssistantTurn({
+  content,
+  streaming,
+}: {
+  content: string;
+  streaming: boolean;
+}) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+
+  const components: Components = {
+    p({ children }) {
+      const english = streaming
+        ? null
+        : extractSpeakableEnglish(extractNodeText(children));
+      return (
+        <p>
+          {children}
+          {english && <SpeakButton text={english} label={t.speakExample} />}
+        </p>
+      );
+    },
+    li({ children }) {
+      // 松散列表里 li 会包着 p，避免和上面的 p 重复挂两个喇叭。
+      const english =
+        streaming || hasParagraphChild(children)
+          ? null
+          : extractSpeakableEnglish(extractNodeText(children));
+      return (
+        <li>
+          {children}
+          {english && <SpeakButton text={english} label={t.speakExample} />}
+        </li>
+      );
+    },
+  };
+
+  const speakableAll = streaming ? "" : stripMarkdown(content);
+
+  const copyAll = () => {
+    void navigator.clipboard.writeText(content).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    });
+  };
+
+  return (
+    <div className="turn turn--assistant">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {content}
+      </ReactMarkdown>
+      {!streaming && speakableAll && (
+        <div className="turn__actions">
+          <SpeakButton text={speakableAll} label={t.speakReply} />
+          <button
+            type="button"
+            className={`speak${copied ? " speak--on" : ""}`}
+            title={copied ? t.copied : t.copyReply}
+            aria-label={copied ? t.copied : t.copyReply}
+            onClick={copyAll}
+          >
+            {copied ? <IconCheckCircle /> : <IconCopy />}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 type EudicState =
@@ -290,27 +377,28 @@ export function LookupView({
         )
       )}
 
-      {turns.map((turn, i) => (
-        <div key={i} className={`turn turn--${turn.role}`}>
-          {turn.role === "user" ? (
+      {turns.map((turn, i) =>
+        turn.role === "user" ? (
+          <div key={i} className="turn turn--user">
             <p>{turn.content}</p>
-          ) : (
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.content}</ReactMarkdown>
-          )}
-        </div>
-      ))}
-
-      {answering !== null && (
-        <div className="turn turn--assistant">
-          {answering ? (
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{answering}</ReactMarkdown>
-          ) : reasoning ? (
-            <ThinkingNote text={reasoning} />
-          ) : (
-            <span className="dots">···</span>
-          )}
-        </div>
+          </div>
+        ) : (
+          <AssistantTurn key={i} content={turn.content} streaming={false} />
+        ),
       )}
+
+      {answering !== null &&
+        (answering ? (
+          <AssistantTurn content={answering} streaming={true} />
+        ) : (
+          <div className="turn turn--assistant">
+            {reasoning ? (
+              <ThinkingNote text={reasoning} />
+            ) : (
+              <span className="dots">···</span>
+            )}
+          </div>
+        ))}
     </div>
   );
 }
