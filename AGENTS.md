@@ -121,6 +121,7 @@ worker/           自部署 Cloudflare Worker + D1 云同步服务端与响应�
 - **固定高度按钮用 `line-height: 1`**：上下 `padding` 置 0、只用左右 `padding` 控宽，避免实心按钮（`.primary`）与白底描边按钮因基线/行高产生视觉高差。
 - **圆角一致**：大卡片用 `--radius-lg`（14px），主查询栏与内嵌子面板用 `--radius`（10px），标准表单控件与按钮用 `--radius-sm`（6px）；同一行内控件保持圆角一致。
 - **多语言标签列宽**：设置页表单标签列统一走 `--settings-label-w`（中文 `100px`，`:root[lang="en"]` 下放宽至 `148px`），新增表单项勿写死 `90px`。
+- **控件宽度按内容自适应，禁止短内容撑满整行**：下拉框（`.select-field`）默认按最长选项内容自适应宽度（`display: inline-flex; width: fit-content; min-width: 110px; justify-self: start`），仅在需要多行对齐的栅格列（如角色绑定 `.role__provider`）里才铺满列宽；短数字输入框（端口 `120px`、输出上限 `160px`）与快捷键录制按钮（`min-width: 88px`）同样按内容定宽左对齐，只有 URL / 路径 / 密钥等长文本输入才占满 `1fr`。
 - **三种语言严格解耦**：界面显示语言（`uiLanguage`：`system` / `en` / `zh`，由 `i18n.ts` 与 Rust `UiLanguage::is_zh()` 覆盖前端、托盘菜单、保存对话框和窗口标题）、AI 解释语言（`nativeLanguage`）、提示词语言（内置模板固定英文）各司其职，新增界面文案须同时补齐 `i18n.ts` 中 `zh` 与 `en`。
 
 ## 提示词模板

@@ -204,11 +204,20 @@
   font-size: 13px;
 }
 
-/* 卡片是 align-items: flex-start，label 不显式撑满就会缩成内容宽。
-   值列另外限宽——单独一个「解释语言」拉满整卡宽度并不好填 */
+/* 卡片是 align-items: flex-start，label 不显式撑满就会缩成内容宽。 */
 .settings label.inline {
   width: 100%;
-  grid-template-columns: var(--settings-label-w) minmax(0, 300px);
+  grid-template-columns: var(--settings-label-w) minmax(0, 1fr);
+}
+
+.provider label input[type="number"] {
+  width: 160px;
+  justify-self: start;
+}
+
+.settings label.inline input[type="number"] {
+  width: 120px;
+  justify-self: start;
 }
 
 /* 下拉 + 刷新 + 试听。三者统一 34px 等高，彻底避免图标按钮比下拉框矮一截 */
@@ -219,7 +228,8 @@
 }
 
 .voice-field .select-field {
-  flex: 1;
+  flex: 0 1 auto;
+  max-width: 280px;
   min-width: 0;
 }
 
@@ -329,16 +339,26 @@
 }
 
 /* 下拉：去掉原生外观，自己画箭头，才能跟旁边的输入框一样高、一样圆角。
-   设置窗口里所有 select 都走这层壳，别只给某一张卡用 */
+   默认按最长选项内容自适应宽度（类似 macOS 原生 NSPopUpButton），不再强行拉满整行。 */
 .select-field {
   position: relative;
-  display: flex;
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  justify-self: start;
 }
 
 .select-field select {
-  flex: 1;
+  width: auto;
+  min-width: 110px;
+  max-width: 100%;
   appearance: none;
   padding-right: 30px;
+}
+
+.role__provider,
+.role__provider select {
+  width: 100%;
 }
 
 .select-field__arrow {
@@ -863,7 +883,7 @@
 }
 
 .settings-shortcut-btn {
-  min-width: 120px;
+  min-width: 88px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-weight: 600;
   letter-spacing: 0.5px;
