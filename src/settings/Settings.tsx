@@ -24,7 +24,6 @@ import {
   IconPrompt,
   IconSparkles,
   IconSpeaker,
-  IconWarn,
 } from "../ui/icons";
 import { BackupSection } from "./BackupSection";
 import { CaptureSection } from "./CaptureSection";
@@ -782,10 +781,6 @@ export function Settings() {
                         </button>
                       </span>
                     </label>
-                    <p className="warn">
-                      <IconWarn />
-                      <span>{t.plaintextWarn}</span>
-                    </p>
                   </section>
                 </>
               )}

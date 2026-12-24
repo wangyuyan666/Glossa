@@ -388,8 +388,6 @@ const zh = {
   configFileLabel: "配置文件",
   copyPath: "复制路径",
   copy: "复制",
-  plaintextWarn:
-    "API key 与欧路 Token 以明文保存在该文件中（权限 0600）。任何能读该文件的进程或用户都能拿到它们，文件也会进入 Time Machine 备份与目录同步。",
 };
 
 type Dict = typeof zh;
@@ -735,8 +733,6 @@ const en: Dict = {
   configFileLabel: "Config File",
   copyPath: "Copy path",
   copy: "Copy",
-  plaintextWarn:
-    "API keys and Eudic token are stored in plaintext here (chmod 0600). Any process running as your user can read this file, and it may be included in Time Machine backups.",
 };
 
 const DICTS: Record<Locale, Dict> = { zh, en };
