@@ -7,20 +7,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  build:
+  build-and-publish:
     runs-on: macos-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            arch: aarch64
-          - target: x86_64-apple-darwin
-            arch: x64
 
     steps:
       - uses: actions/checkout@v4
@@ -32,12 +23,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: ${{ matrix.target }}
 
       - name: Install frontend dependencies
         run: npm ci
@@ -68,57 +58,33 @@ jobs:
           console.log('synced version to ' + v);
           EOF
 
-      - name: Build app bundle
+      - name: Build Apple Silicon (aarch64) DMG
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          args: --target ${{ matrix.target }} --bundles dmg
+          args: --target aarch64-apple-darwin --bundles dmg
 
-      - name: Rename DMG with architecture suffix
-        id: dmg
+      - name: Build Intel (x64) DMG
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --target x86_64-apple-darwin --bundles dmg
+
+      - name: Collect and rename DMGs
         run: |
           set -euo pipefail
-          src=$(ls src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg | head -n1)
+          mkdir -p dmg
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          out="Glossa_${version}_${{ matrix.arch }}.dmg"
-          mv "$src" "$(dirname "$src")/$out"
-          echo "path=$(dirname "$src")/$out" >> "$GITHUB_OUTPUT"
-          echo "name=$out" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.dmg.outputs.name }}
-          path: ${{ steps.dmg.outputs.path }}
-          if-no-files-found: error
-
-  publish:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: write
-
-    steps:
-      - name: Download all DMGs
-        uses: actions/download-artifact@v4
-        with:
-          pattern: "*.dmg"
-          path: dmg
-          merge-multiple: true
-
-      - name: Verify both architectures are present
-        run: |
-          set -euo pipefail
+          arm_src=$(ls src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg | head -n1)
+          x64_src=$(ls src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg | head -n1)
+          cp "$arm_src" "dmg/Glossa_${version}_aarch64.dmg"
+          cp "$x64_src" "dmg/Glossa_${version}_x64.dmg"
           ls -lh dmg
-          count=$(ls dmg/*.dmg | wc -l | tr -d ' ')
-          if [ "$count" -ne 2 ]; then
-            echo "Expected 2 DMGs (aarch64 + x64), found $count"
-            exit 1
-          fi
 
       - name: Publish to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           draft: false
