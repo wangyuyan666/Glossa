@@ -95,6 +95,16 @@ pub struct EudicConfig {
     pub wordbook_id: String,
 }
 
+/// Cloudflare Workers 云同步配置（可选）。
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncConfig {
+    #[serde(default)]
+    pub worker_url: String,
+    #[serde(default)]
+    pub token: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -156,6 +166,10 @@ pub struct Settings {
     #[serde(default)]
     pub eudic: EudicConfig,
 
+    /// Cloudflare Workers 云同步配置（可选）。
+    #[serde(default)]
+    pub sync: SyncConfig,
+
     /// 链式查询方式：默认在当前会话继续提问，也可切换为新建查询。
     #[serde(default)]
     pub chain_lookup_mode: ChainLookupMode,
@@ -210,6 +224,7 @@ impl Default for Settings {
             toggle_shortcut_enabled: false,
             toggle_shortcut: default_toggle_shortcut(),
             eudic: EudicConfig::default(),
+            sync: SyncConfig::default(),
             chain_lookup_mode: ChainLookupMode::default(),
             ui_language: UiLanguage::default(),
         }
@@ -333,6 +348,13 @@ fn sanitize(mut settings: Settings) -> Settings {
 
     settings.eudic.token = settings.eudic.token.trim().to_string();
     settings.eudic.wordbook_id = settings.eudic.wordbook_id.trim().to_string();
+    settings.sync.worker_url = settings
+        .sync
+        .worker_url
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
+    settings.sync.token = settings.sync.token.trim().to_string();
 
     let builtin_ids: Vec<&str> = TemplateKind::ALL
         .iter()
@@ -450,6 +472,7 @@ mod tests {
             crate::capture::DEFAULT_TOGGLE_SHORTCUT
         );
         assert_eq!(settings.eudic, EudicConfig::default());
+        assert_eq!(settings.sync, SyncConfig::default());
         assert_eq!(settings.chain_lookup_mode, ChainLookupMode::FollowUp);
         assert_eq!(settings.ui_language, UiLanguage::System);
     }

@@ -32,6 +32,25 @@ export interface EudicConfig {
   wordbookId: string;
 }
 
+export interface SyncConfig {
+  workerUrl: string;
+  token: string;
+}
+
+export interface SyncPingResult {
+  lookups: number;
+  vocab: number;
+  due: number;
+}
+
+export interface SyncOutcome {
+  uploadedLookups: number;
+  uploadedFlags: number;
+  importedLookups: number;
+  importedTurns: number;
+  importedFlags: number;
+}
+
 export interface EudicWordbook {
   id: string;
   name: string;
@@ -122,6 +141,9 @@ export interface Settings {
 
   /** 欧路词典生词本同步配置（可选） */
   eudic: EudicConfig;
+
+  /** Cloudflare Workers 云同步配置（可选） */
+  sync: SyncConfig;
 
   /** 点击卡片内搭配/难点/选词时的链式查询行为，默认在当前会话继续提问 */
   chainLookupMode: ChainLookupMode;

@@ -61,6 +61,7 @@ fn strip_secrets(mut settings: Settings) -> Settings {
         provider.api_key.clear();
     }
     settings.eudic.token.clear();
+    settings.sync.token.clear();
     settings
 }
 
@@ -92,6 +93,10 @@ fn merge_missing_secrets(mut incoming: Settings, existing: &Settings) -> Setting
 
     if incoming.eudic.token.is_empty() && !existing.eudic.token.is_empty() {
         incoming.eudic.token = existing.eudic.token.clone();
+    }
+
+    if incoming.sync.token.is_empty() && !existing.sync.token.is_empty() {
+        incoming.sync.token = existing.sync.token.clone();
     }
 
     incoming
@@ -340,7 +345,7 @@ pub fn reveal_in_finder(path: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{EudicConfig, Protocol, Provider};
+    use crate::config::{EudicConfig, Protocol, Provider, SyncConfig};
 
     fn sample_settings() -> Settings {
         Settings {
@@ -356,6 +361,10 @@ mod tests {
                 token: "NIS secret-token".into(),
                 wordbook_id: "0".into(),
             },
+            sync: SyncConfig {
+                worker_url: "https://glossa-sync.example.workers.dev".into(),
+                token: "sync-secret".into(),
+            },
             ..Settings::default()
         }
     }
@@ -367,6 +376,11 @@ mod tests {
         assert_eq!(bundle.settings.providers[0].api_key, "");
         assert_eq!(bundle.settings.eudic.token, "");
         assert_eq!(bundle.settings.eudic.wordbook_id, "0");
+        assert_eq!(bundle.settings.sync.token, "");
+        assert_eq!(
+            bundle.settings.sync.worker_url,
+            "https://glossa-sync.example.workers.dev"
+        );
     }
 
     #[test]
@@ -377,6 +391,7 @@ mod tests {
 
         assert_eq!(merged.providers[0].api_key, "sk-secret");
         assert_eq!(merged.eudic.token, "NIS secret-token");
+        assert_eq!(merged.sync.token, "sync-secret");
     }
 
     #[test]

@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Cloudflare Worker local secrets & state
+worker/.sync-token
+worker/.wrangler

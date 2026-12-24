@@ -38,6 +38,7 @@ import { ModelCombobox } from "./ModelCombobox";
 import { PromptSection } from "./PromptSection";
 import { ProviderEditor } from "./ProviderEditor";
 import { SpeechSection } from "./SpeechSection";
+import { SyncSection } from "./SyncSection";
 import "./settings.css";
 
 const EMPTY: SettingsData = {
@@ -59,6 +60,7 @@ const EMPTY: SettingsData = {
   toggleShortcutEnabled: false,
   toggleShortcut: DEFAULT_TOGGLE_SHORTCUT,
   eudic: { token: "", wordbookId: "" },
+  sync: { workerUrl: "", token: "" },
   chainLookupMode: "followUp",
   uiLanguage: "system",
 };
@@ -149,6 +151,7 @@ export function Settings() {
     toggleShortcut: string;
   } | null>(null);
   const [savedEudic, setSavedEudic] = useState<SettingsData["eudic"] | null>(null);
+  const [savedSync, setSavedSync] = useState<SettingsData["sync"] | null>(null);
 
   const settingsRef = useRef(settings);
   const modelCacheRef = useRef(modelCache);
@@ -193,6 +196,7 @@ export function Settings() {
         toggleShortcut: loaded.toggleShortcut,
       });
       setSavedEudic(loaded.eudic);
+      setSavedSync(loaded.sync ?? { workerUrl: "", token: "" });
       setSaved(null);
       roleOperation.current.fast += 1;
       roleOperation.current.chat += 1;
@@ -352,6 +356,7 @@ export function Settings() {
           toggleShortcut: snapshot.toggleShortcut,
         });
         setSavedEudic(snapshot.eudic);
+        setSavedSync(snapshot.sync);
       }
     } catch (e) {
       if (settingsRef.current === snapshot) {
@@ -738,6 +743,12 @@ export function Settings() {
                     </label>
                     <p className="muted">{t.chainLookupHint}</p>
                   </section>
+
+                  <SyncSection
+                    sync={settings.sync ?? { workerUrl: "", token: "" }}
+                    savedSync={savedSync}
+                    onPatch={patch}
+                  />
 
                   <BackupSection onRestored={load} />
 

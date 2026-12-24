@@ -15,6 +15,8 @@ import type {
   LookupSummary,
   Provider,
   Settings,
+  SyncOutcome,
+  SyncPingResult,
   Voice,
   WordStatus,
 } from "./types";
@@ -86,6 +88,11 @@ export const eudicListWordbooks = (token: string) =>
 
 export const eudicAddWord = (word: string) =>
   invoke<void>("eudic_add_word", { word });
+
+export const syncTest = (workerUrl: string, token: string) =>
+  invoke<SyncPingResult>("sync_test", { workerUrl, token });
+
+export const syncNow = () => invoke<SyncOutcome>("sync_now");
 
 export const historyAppendTurn = (lookupId: string, role: string, content: string) =>
   invoke<void>("history_append_turn", { lookupId, role, content });

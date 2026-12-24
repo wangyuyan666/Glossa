@@ -325,6 +325,24 @@ const zh = {
   chainLookupHint:
     "点击释义卡片里的常见搭配、语法难点或选词时，默认在下方继续追问以保留当前语境；也可改为发起全新查询。",
 
+  syncHeading: "云同步（Cloudflare Workers）",
+  syncDesc:
+    "配置后，新增查询、追问、收藏或删除记录都会自动静默同步到自部署的 Cloudflare Worker + D1，方便在手机浏览器中随时查看。",
+  syncUrlLabel: "Worker 地址",
+  syncUrlPlaceholder: "例如 https://glossa-sync.your-subdomain.workers.dev",
+  syncTokenLabel: "Sync Token",
+  syncTokenPlaceholder: "部署时通过 wrangler secret put SYNC_TOKEN 设置的密钥",
+  syncTestBtn: "测试连接",
+  syncNowBtn: "立即同步",
+  syncTesting: "正在连接 Worker…",
+  syncRunning: "正在同步数据…",
+  syncUnsaved: "云同步配置尚未保存，请先点底部「保存」再执行同步。",
+  syncPingOk: (lookups: number, vocab: number, due: number) =>
+    `连接正常：云端共有 ${lookups} 条记录、${vocab} 个生词、${due} 条待复习。`,
+  syncOk: (uploaded: number, importedLookups: number, importedTurns: number, importedFlags: number) =>
+    `同步完成：已上传 ${uploaded} 条记录，从云端合并 ${importedLookups} 条历史、${importedTurns} 条追问、${importedFlags} 个生词标记。`,
+  syncFailed: (e: string) => `同步失败：${e}`,
+
   backupHeading: "备份与恢复",
   backupDesc:
     "将所有模型配置、提示词模板、查询历史、追问对话和生词本导出为单个 JSON 文件，换机或重装时可一键恢复。",
@@ -632,6 +650,24 @@ const en: Dict = {
   chainLookupNew: "Start a new lookup",
   chainLookupHint:
     "When clicking collocations, key points, or word choices on a card, ask in the current chat by default or open a fresh lookup.",
+
+  syncHeading: "Cloud Sync (Cloudflare Workers)",
+  syncDesc:
+    "Once configured, lookups, follow-up chats, stars, and deletions automatically sync in the background to your Cloudflare Worker + D1 for mobile access.",
+  syncUrlLabel: "Worker URL",
+  syncUrlPlaceholder: "e.g. https://glossa-sync.your-subdomain.workers.dev",
+  syncTokenLabel: "Sync Token",
+  syncTokenPlaceholder: "Secret configured via wrangler secret put SYNC_TOKEN",
+  syncTestBtn: "Test Connection",
+  syncNowBtn: "Sync Now",
+  syncTesting: "Connecting to Worker…",
+  syncRunning: "Syncing data…",
+  syncUnsaved: "Cloud sync settings are unsaved. Click Save below before syncing.",
+  syncPingOk: (lookups: number, vocab: number, due: number) =>
+    `Connected: ${lookups} lookups, ${vocab} vocab words, ${due} due for review in cloud.`,
+  syncOk: (uploaded: number, importedLookups: number, importedTurns: number, importedFlags: number) =>
+    `Synced: uploaded ${uploaded} lookups, merged ${importedLookups} lookups, ${importedTurns} turns, and ${importedFlags} word flags from cloud.`,
+  syncFailed: (e: string) => `Sync failed: ${e}`,
 
   backupHeading: "Backup & Restore",
   backupDesc:

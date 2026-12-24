@@ -1,0 +1,9 @@
+name = "glossa"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+account_id = "506e2fefda8e90296b812cbc021cca38"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "glossa-db"
+database_id = "afd1acb1-558c-471a-b4cb-c4bb474f9210"

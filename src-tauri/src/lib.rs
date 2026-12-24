@@ -10,6 +10,7 @@ mod prompts;
 mod server;
 mod speech;
 mod state;
+mod sync;
 mod templates;
 mod windows;
 
@@ -125,6 +126,7 @@ fn import_backup(
     let outcome = backup::import_from_json(&app, &history::state(&app), &raw, replace)
         .map_err(|e| e.to_string())?;
     let _ = app.emit(HISTORY_EVENT, ());
+    sync::schedule_auto_sync(&app, HISTORY_EVENT);
     Ok(outcome)
 }
 
@@ -323,6 +325,7 @@ fn spawn_stream(
                         ) {
                             Ok(()) => {
                                 let _ = app.emit(HISTORY_EVENT, ());
+                                sync::schedule_auto_sync(&app, HISTORY_EVENT);
                             }
                             Err(e) => eprintln!("[history] 写入查询记录失败: {e}"),
                         }
@@ -751,6 +754,7 @@ fn history_list(
 fn history_set_starred(app: AppHandle, text: String, starred: bool) -> Result<(), String> {
     history::set_starred(&history::state(&app), &text, starred).map_err(|e| e.to_string())?;
     let _ = app.emit(HISTORY_EVENT, ());
+    sync::schedule_auto_sync(&app, HISTORY_EVENT);
     Ok(())
 }
 
@@ -780,8 +784,27 @@ async fn eudic_add_word(app: AppHandle, word: String) -> Result<(), String> {
         eprintln!("[eudic] 写入欧路同步状态失败: {e}");
     } else {
         let _ = app.emit(HISTORY_EVENT, ());
+        sync::schedule_auto_sync(&app, HISTORY_EVENT);
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------- 云同步命令
+
+#[tauri::command]
+async fn sync_test(worker_url: String, token: String) -> Result<sync::SyncPingResult, String> {
+    sync::test_connection(&worker_url, &token)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn sync_now(app: AppHandle) -> Result<sync::SyncOutcome, String> {
+    let outcome = sync::sync_now(&app, &history::state(&app))
+        .await
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit(HISTORY_EVENT, ());
+    Ok(outcome)
 }
 
 #[tauri::command]
@@ -797,17 +820,23 @@ fn history_append_turn(
     content: String,
 ) -> Result<(), String> {
     history::append_turn(&history::state(&app), &lookup_id, &role, &content)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    sync::schedule_auto_sync(&app, HISTORY_EVENT);
+    Ok(())
 }
 
 #[tauri::command]
 fn history_delete(app: AppHandle, id: String) -> Result<(), String> {
-    history::delete(&history::state(&app), &id).map_err(|e| e.to_string())
+    history::delete(&history::state(&app), &id).map_err(|e| e.to_string())?;
+    sync::spawn_delete_remote(&app, id);
+    Ok(())
 }
 
 #[tauri::command]
 fn history_clear(app: AppHandle) -> Result<(), String> {
-    history::clear(&history::state(&app)).map_err(|e| e.to_string())
+    history::clear(&history::state(&app)).map_err(|e| e.to_string())?;
+    sync::spawn_clear_remote(&app);
+    Ok(())
 }
 
 // ---------------------------------------------------------------- 取词命令
@@ -981,6 +1010,8 @@ pub fn run() {
             history_word_status,
             eudic_list_wordbooks,
             eudic_add_word,
+            sync_test,
+            sync_now,
             history_append_turn,
             history_delete,
             history_clear,

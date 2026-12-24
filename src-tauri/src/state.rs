@@ -22,6 +22,8 @@ pub struct AppState {
     previous_app_pid: Mutex<Option<i32>>,
     /// 最近一次全局快捷键注册的错误信息（成功或关闭时为 None）。
     shortcut_error: Mutex<Option<String>>,
+    /// 防抖中的后台自动同步任务。新变动到来时中止旧计时器并合并为一次同步。
+    auto_sync: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
 }
 
 pub fn set_pending_lookup(app: &AppHandle, payload: LookupPayload) {
@@ -105,4 +107,13 @@ pub fn shortcut_error(app: &AppHandle) -> Option<String> {
         .lock()
         .ok()
         .and_then(|slot| slot.clone())
+}
+
+/// 登记新的防抖自动同步任务，并取消上一次尚未执行的计时器。
+pub fn replace_auto_sync(app: &AppHandle, handle: tauri::async_runtime::JoinHandle<()>) {
+    if let Ok(mut slot) = app.state::<AppState>().auto_sync.lock() {
+        if let Some(previous) = slot.replace(handle) {
+            previous.abort();
+        }
+    }
 }
