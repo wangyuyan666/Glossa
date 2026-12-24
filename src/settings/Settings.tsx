@@ -140,7 +140,9 @@ export function Settings() {
     chat: IDLE_ACTION,
   });
   const [filePath, setFilePath] = useState("");
-  const [saved, setSaved] = useState<{ kind: "ok" | "fail"; message: string } | null>(null);
+  const [saved, setSaved] = useState<
+    { kind: "ok"; at: number } | { kind: "fail"; error: string; at: number } | null
+  >(null);
   const [copiedPath, setCopiedPath] = useState(false);
   /** 已落盘的端口。取词 section 据此判断表单里的端口改了还没保存 */
   const [savedPort, setSavedPort] = useState<number | null>(null);
@@ -346,7 +348,7 @@ export function Settings() {
     try {
       await api.saveSettings(snapshot);
       if (settingsRef.current === snapshot) {
-        setSaved({ kind: "ok", message: t.saved });
+        setSaved({ kind: "ok", at: Date.now() });
         setSavedSnapshot(JSON.stringify(snapshot));
         setSavedPort(snapshot.port);
         setSavedShortcut({
@@ -360,7 +362,7 @@ export function Settings() {
       }
     } catch (e) {
       if (settingsRef.current === snapshot) {
-        setSaved({ kind: "fail", message: t.saveFailed(String(e)) });
+        setSaved({ kind: "fail", error: String(e), at: Date.now() });
       }
     }
   };
@@ -545,14 +547,8 @@ export function Settings() {
     );
   };
 
-  /**
-   * 取消 = 丢弃未保存的改动并收起窗口。
-   *
-   * 必须先 load()：窗口是隐藏不销毁的，webview 状态会留到下次打开，
-   * 不重读磁盘的话下次看到的还是这次改脏的表单。
-   */
-  const cancel = () => {
-    load();
+  /** 关闭并销毁设置窗口，未保存的更改自动丢弃。 */
+  const close = () => {
     void api.closeSettings();
   };
 
@@ -572,12 +568,24 @@ export function Settings() {
   const isDirty = savedSnapshot !== null && JSON.stringify(settings) !== savedSnapshot;
   const currentNav = navLabels[activeTab];
 
-  // ⌘S 快捷保存
+  // ⌘S 快捷保存；Esc 关闭设置窗口（录制快捷键或展开模型下拉框时优先消费 Esc）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void save();
+        return;
+      }
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !e.isComposing &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        void api.closeSettings();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -659,7 +667,7 @@ export function Settings() {
                   savedToggleShortcut={savedShortcut?.toggleShortcut ?? null}
                   port={settings.port}
                   savedPort={savedPort}
-                  savedTick={saved?.message ?? null}
+                  savedTick={saved ? String(saved.at) : null}
                   onPatch={patch}
                 />
               )}
@@ -782,15 +790,15 @@ export function Settings() {
           <footer className="settings__footer">
             {saved ? (
               <span className={saved.kind === "fail" ? "status status--fail" : "status status--ok"}>
-                {saved.message}
+                {saved.kind === "ok" ? t.saved : t.saveFailed(saved.error)}
               </span>
             ) : isDirty ? (
               <span className="settings-dirty-hint">{t.unsavedHint}</span>
             ) : (
               <span className="muted" />
             )}
-            <button type="button" onClick={cancel}>
-              {t.cancel}
+            <button type="button" onClick={close}>
+              {t.close}
             </button>
             <button type="button" className="primary" onClick={() => void save()}>
               {t.save}

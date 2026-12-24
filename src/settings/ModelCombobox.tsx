@@ -68,6 +68,9 @@ export function ModelCombobox({
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
+      if (open) {
+        event.preventDefault();
+      }
       setOpen(false);
       setFiltering(false);
       return;
