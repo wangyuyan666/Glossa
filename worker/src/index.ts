@@ -361,6 +361,46 @@ export default {
         return json({ ok: true, starred: Boolean(starred) });
       }
 
+      if (request.method === "GET" && path === "/api/tts") {
+        const text = (url.searchParams.get("text") || "").trim();
+        const accent = (url.searchParams.get("accent") || "us").toLowerCase();
+        const words = text.split(/\s+/).filter(Boolean);
+        const eligible =
+          text.length > 0 &&
+          text.length <= 40 &&
+          words.length >= 1 &&
+          words.length <= 3 &&
+          /[A-Za-z]/.test(text) &&
+          /^[A-Za-z\s'\u2019-]+$/.test(text);
+        if (!eligible) {
+          return json({ error: "Not eligible for dictionary audio" }, 400);
+        }
+        const voiceType = accent === "uk" ? "1" : "2";
+        const upstream = await fetch(
+          `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(words.join(" "))}&type=${voiceType}`,
+          { headers: { "User-Agent": "Glossa/1.0" } },
+        );
+        if (!upstream.ok) {
+          return json({ error: "Upstream audio unavailable" }, 502);
+        }
+        const ct = (upstream.headers.get("Content-Type") || "").toLowerCase();
+        if (!ct.includes("audio") && !ct.includes("octet-stream")) {
+          return json({ error: "Invalid audio response" }, 502);
+        }
+        const buf = await upstream.arrayBuffer();
+        if (buf.byteLength < 512) {
+          return json({ error: "Empty audio response" }, 502);
+        }
+        return new Response(buf, {
+          status: 200,
+          headers: {
+            "Content-Type": "audio/mpeg",
+            "Cache-Control": "public, max-age=604800",
+            "Access-Control-Allow-Origin": "*",
+          },
+        });
+      }
+
       if (request.method === "POST" && path === "/api/delete") {
         const body = (await request.json()) as { id?: string };
         const id = (body.id || "").trim();

@@ -654,6 +654,8 @@ export const PWA_HTML = `<!doctype html>
     .turn--assistant pre code { background: transparent; padding: 0; }
     .turn--assistant hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
     .turn--assistant strong { font-weight: 650; color: var(--fg); }
+    .turn__actions { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+    .turn__actions .speak { margin-left: 0; }
 
     .hidden { display: none !important; }
 
@@ -821,7 +823,10 @@ export const PWA_HTML = `<!doctype html>
 
       const flushPara = () => {
         if (!paraLines.length) return;
-        out.push("<p>" + paraLines.map(renderInlineMd).join("<br/>") + "</p>");
+        const rawText = paraLines.join("\\n");
+        const en = extractSpeakableEnglish(stripMarkdown(rawText));
+        const speakHtml = en ? '<button type="button" class="speak speak--inline" data-speak="' + esc(en) + '" title="朗读例句">' + ICONS.speaker + '</button>' : "";
+        out.push("<p>" + paraLines.map(renderInlineMd).join("<br/>") + speakHtml + "</p>");
         paraLines = [];
       };
       const closeList = () => {
@@ -895,7 +900,9 @@ export const PWA_HTML = `<!doctype html>
             out.push("<ul>");
             listType = "ul";
           }
-          out.push("<li>" + renderInlineMd(ulMatch[1]) + "</li>");
+          const en = extractSpeakableEnglish(stripMarkdown(ulMatch[1]));
+          const speakHtml = en ? '<button type="button" class="speak speak--inline" data-speak="' + esc(en) + '" title="朗读例句">' + ICONS.speaker + '</button>' : "";
+          out.push("<li>" + renderInlineMd(ulMatch[1]) + speakHtml + "</li>");
           i++;
           continue;
         }
@@ -908,7 +915,9 @@ export const PWA_HTML = `<!doctype html>
             out.push("<ol>");
             listType = "ol";
           }
-          out.push("<li>" + renderInlineMd(olMatch[1]) + "</li>");
+          const en = extractSpeakableEnglish(stripMarkdown(olMatch[1]));
+          const speakHtml = en ? '<button type="button" class="speak speak--inline" data-speak="' + esc(en) + '" title="朗读例句">' + ICONS.speaker + '</button>' : "";
+          out.push("<li>" + renderInlineMd(olMatch[1]) + speakHtml + "</li>");
           i++;
           continue;
         }
@@ -982,12 +991,133 @@ export const PWA_HTML = `<!doctype html>
       return esc(c.slice(0, idx)) + '<mark class="result__context-mark">' + esc(c.slice(idx, idx + t.length)) + "</mark>" + esc(c.slice(idx + t.length));
     }
 
-    function speakText(text) {
-      if (!text || !("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
+    function stripMarkdown(md) {
+      return String(md ?? "")
+        .replace(/\\r\\n/g, "\\n")
+        .replace(/\`\`\`[a-zA-Z0-9_-]*\\n?([\\s\\S]*?)\`\`\`/g, "$1")
+        .replace(/\\[([^\\]]+)\\]\\([^)]+\\)/g, "$1")
+        .replace(/\`([^\`]+)\`/g, "$1")
+        .replace(/\\*\\*([^*]+)\\*\\*/g, "$1")
+        .replace(/__([^_]+)__/g, "$1")
+        .replace(/\\*([^\\*\\n]+)\\*/g, "$1")
+        .replace(/~~([^~]+)~~/g, "$1")
+        .replace(/^\\s{0,3}#{1,6}\\s+/gm, "")
+        .replace(/^\\s*>\\s?/gm, "")
+        .replace(/^\\s*[-*•]\\s+/gm, "")
+        .replace(/^\\s*\\d+[.)]\\s+/gm, "")
+        .replace(/\\n{3,}/g, "\\n\\n")
+        .trim();
+    }
+
+    function extractSpeakableEnglish(raw) {
+      const text = String(raw ?? "").trim();
+      if (!text) return null;
+      const lines = text.split(/\\n+/).map((l) => l.trim()).filter(Boolean);
+      let candidate = lines[0] || "";
+      if (lines.length > 1 && !/[\\u4e00-\\u9fff]/.test(candidate)) {
+        const enLines = [];
+        for (const l of lines) {
+          if (/[\\u4e00-\\u9fff]/.test(l)) break;
+          enLines.push(l);
+        }
+        candidate = enLines.join(" ");
+      } else {
+        candidate = text;
+      }
+      candidate = candidate
+        .replace(/\\s*[（(][^()（）]*[\\u4e00-\\u9fff][^()（）]*[）)]\\s*$/, "")
+        .replace(/\\s*[—–\\-|｜/／]\\s*[^\\n]*[\\u4e00-\\u9fff][^\\n]*$/, "")
+        .replace(/^["“'‘]+|["”'’]+$/g, "")
+        .trim();
+      if (!candidate || /[\\u4e00-\\u9fff]/.test(candidate)) return null;
+      const words = candidate.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || [];
+      if (words.length < 3 || candidate.length < 12) return null;
+      return candidate;
+    }
+
+    function isDictEligible(text) {
+      const t = String(text ?? "").trim();
+      if (!t || t.length > 40) return false;
+      const words = t.split(/\\s+/).filter(Boolean);
+      return words.length >= 1 && words.length <= 3 && /[A-Za-z]/.test(t) && /^[A-Za-z\\s'\\u2019-]+$/.test(t);
+    }
+
+    const audioCache = new Map();
+    let activeAudio = null;
+    let activeSpeakBtn = null;
+
+    function stopAudio() {
+      if (activeAudio) {
+        activeAudio.pause();
+        activeAudio = null;
+      }
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      if (activeSpeakBtn) {
+        activeSpeakBtn.classList.remove("speak--on");
+        activeSpeakBtn = null;
+      }
+    }
+
+    function speakWithBrowser(text, btn) {
+      if (!("speechSynthesis" in window)) return;
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "en-US";
+      if (btn) {
+        activeSpeakBtn = btn;
+        btn.classList.add("speak--on");
+      }
+      u.onend = u.onerror = () => {
+        if (activeSpeakBtn === btn) {
+          btn.classList.remove("speak--on");
+          activeSpeakBtn = null;
+        }
+      };
       window.speechSynthesis.speak(u);
+    }
+
+    async function speakText(text, btn) {
+      if (!text) return;
+      if (btn && activeSpeakBtn === btn) {
+        stopAudio();
+        return;
+      }
+      stopAudio();
+
+      if (isDictEligible(text)) {
+        const key = text.trim().toLowerCase().replace(/\\s+/g, " ");
+        try {
+          let url = audioCache.get(key);
+          if (!url) {
+            const res = await fetch("/api/tts?text=" + encodeURIComponent(key) + "&accent=us", {
+              headers: { Authorization: "Bearer " + token },
+            });
+            if (!res.ok) throw new Error("tts unavailable");
+            const blob = await res.blob();
+            url = URL.createObjectURL(blob);
+            audioCache.set(key, url);
+          }
+          const audio = new Audio(url);
+          activeAudio = audio;
+          if (btn) {
+            activeSpeakBtn = btn;
+            btn.classList.add("speak--on");
+          }
+          audio.onended = audio.onerror = () => {
+            if (activeAudio === audio) activeAudio = null;
+            if (activeSpeakBtn === btn) {
+              btn.classList.remove("speak--on");
+              activeSpeakBtn = null;
+            }
+          };
+          await audio.play();
+          return;
+        } catch {
+          stopAudio();
+        }
+      }
+      speakWithBrowser(text, btn);
     }
 
     async function api(path, opts = {}) {
@@ -1219,18 +1349,28 @@ export const PWA_HTML = `<!doctype html>
 
       if (detail.turns && detail.turns.length) {
         html += '<div class="turns-divider"></div>';
-        html += detail.turns.map((t) =>
-          t.role === "user"
-            ? '<div class="turn turn--user">' + esc(t.content) + '</div>'
-            : '<div class="turn turn--assistant">' + renderMarkdown(t.content) + '</div>'
-        ).join("");
+        html += detail.turns.map((t) => {
+          if (t.role === "user") {
+            return '<div class="turn turn--user">' + esc(t.content) + '</div>';
+          }
+          const plain = stripMarkdown(t.content);
+          return '<div class="turn turn--assistant">' +
+            renderMarkdown(t.content) +
+            (plain
+              ? '<div class="turn__actions">' +
+                  '<button type="button" class="speak" data-speak="' + esc(plain) + '" title="朗读整条回复">' + ICONS.speaker + '</button>' +
+                  '<button type="button" class="speak" data-copy="' + esc(t.content) + '" title="复制回复">' + ICONS.copy + '</button>' +
+                '</div>'
+              : "") +
+          '</div>';
+        }).join("");
       }
 
       pane.innerHTML = html;
       pane.scrollTop = 0;
 
       pane.querySelectorAll("[data-speak]").forEach((btn) => {
-        btn.onclick = () => speakText(btn.dataset.speak);
+        btn.onclick = () => speakText(btn.dataset.speak, btn);
       });
       pane.querySelectorAll("[data-copy]").forEach((btn) => {
         btn.onclick = async () => {
