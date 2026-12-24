@@ -20,11 +20,13 @@ import {
   IconChevronDown,
   IconCopy,
   IconGear,
+  IconInfo,
   IconKeyboard,
   IconPrompt,
   IconSparkles,
   IconSpeaker,
 } from "../ui/icons";
+import { AboutSection } from "./AboutSection";
 import { BackupSection } from "./BackupSection";
 import { CaptureSection } from "./CaptureSection";
 import { EudicSection } from "./EudicSection";
@@ -67,11 +69,12 @@ const EMPTY: SettingsData = {
   sync: { workerUrl: "", token: "" },
   chainLookupMode: "followUp",
   uiLanguage: "system",
+  autoCheckUpdate: true,
 };
 
 const IDLE_ACTION: ModelActionStatus = { kind: "idle" };
 type RoleKey = "fast" | "chat";
-type SettingsTab = "models" | "capture" | "prompts" | "speech" | "general";
+type SettingsTab = "models" | "capture" | "prompts" | "speech" | "general" | "about";
 
 const NAV_ITEM_DEFS: {
   id: SettingsTab;
@@ -82,6 +85,7 @@ const NAV_ITEM_DEFS: {
   { id: "prompts", icon: IconPrompt },
   { id: "speech", icon: IconSpeaker },
   { id: "general", icon: IconGear },
+  { id: "about", icon: IconInfo },
 ];
 
 export interface ModelCacheEntry {
@@ -568,6 +572,7 @@ export function Settings() {
     prompts: { label: t.navPrompts, desc: t.navPromptsDesc },
     speech: { label: t.navSpeech, desc: t.navSpeechDesc },
     general: { label: t.navGeneral, desc: t.navGeneralDesc },
+    about: { label: t.navAbout, desc: t.navAboutDesc },
   };
   const isDirty = savedSnapshot !== null && JSON.stringify(settings) !== savedSnapshot;
   const currentNav = navLabels[activeTab];
@@ -625,7 +630,7 @@ export function Settings() {
             <div className="settings__inner">
               <header className="settings__head">
                 <h2>{currentNav.label}</h2>
-                <p className="muted">{currentNav.desc}</p>
+                {currentNav.desc && <p className="muted">{currentNav.desc}</p>}
               </header>
 
               {activeTab === "models" && (
@@ -783,6 +788,13 @@ export function Settings() {
                     </label>
                   </section>
                 </>
+              )}
+
+              {activeTab === "about" && (
+                <AboutSection
+                  autoCheckUpdate={settings.autoCheckUpdate ?? true}
+                  onPatch={patch}
+                />
               )}
             </div>
           </div>

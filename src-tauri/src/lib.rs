@@ -13,6 +13,7 @@ mod speech;
 mod state;
 mod sync;
 mod templates;
+mod update;
 mod windows;
 
 use serde::Serialize;
@@ -1049,6 +1050,8 @@ pub fn run() {
             speech::stop_speaking,
             speech::audio_cache_stats,
             speech::clear_audio_cache,
+            update::app_version,
+            update::check_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

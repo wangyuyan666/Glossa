@@ -946,6 +946,212 @@
   line-height: 1;
 }
 
+/* ---- 关于页面 ---- */
+
+.settings-about {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-about__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 12px 0 6px;
+}
+
+.settings-about__logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  margin-bottom: 12px;
+}
+
+.settings-about__name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.settings-about__version {
+  margin: 2px 0 0;
+  color: var(--fg-muted);
+  font-size: 13px;
+}
+
+.settings-about__tagline {
+  margin: 6px 0 0;
+  color: var(--fg-faint);
+  font-size: 12.5px;
+}
+
+.settings-about__group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.settings-about__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-about__row:first-child {
+  border-top: none;
+}
+
+.settings-about__row--toggle {
+  cursor: pointer;
+}
+
+.settings-about__label {
+  font-size: 13.5px;
+  color: var(--fg);
+}
+
+.settings-about__row button {
+  height: var(--control-h);
+  padding: 0 14px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.settings-about__status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 16px 12px;
+  margin-top: -2px;
+}
+
+.settings-about__status-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.settings-about__status-links a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.settings-about__status-links a:hover {
+  text-decoration: underline;
+}
+
+.settings-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  flex: none;
+}
+
+.settings-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.settings-switch__track {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: background 0.16s;
+}
+
+.settings-switch__track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+  transition: transform 0.16s;
+}
+
+.settings-switch input:checked + .settings-switch__track {
+  background: var(--accent);
+}
+
+.settings-switch input:checked + .settings-switch__track::after {
+  transform: translateX(16px);
+}
+
+.settings-switch input:focus-visible + .settings-switch__track {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.settings-about__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-about__heading {
+  margin: 0;
+  padding-left: 4px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--fg);
+}
+
+.settings-about__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 16px;
+  border-top: 1px solid var(--border);
+  color: var(--fg);
+  font-size: 13.5px;
+  text-decoration: none;
+  transition: background 0.12s;
+}
+
+.settings-about__link:first-child {
+  border-top: none;
+}
+
+.settings-about__link:hover {
+  background: var(--bg-hover);
+}
+
+.settings-about__link-icon {
+  color: var(--fg-muted);
+}
+
+.settings-about__link-arrow {
+  margin-left: auto;
+  width: 14px;
+  height: 14px;
+  color: var(--fg-faint);
+}
+
 /* ---- 底部操作条 ---- */
 
 /* 常驻底部：设置项多了之后，保存按钮不能滚到看不见的地方 */

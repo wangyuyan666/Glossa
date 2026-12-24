@@ -18,6 +18,7 @@ import type {
   Settings,
   SyncOutcome,
   SyncPingResult,
+  UpdateInfo,
   Voice,
   WordStatus,
 } from "./types";
@@ -143,3 +144,7 @@ export const stopSpeaking = () => invoke<void>("stop_speaking");
 export const audioCacheStats = () => invoke<AudioCacheStats>("audio_cache_stats");
 
 export const clearAudioCache = () => invoke<AudioCacheStats>("clear_audio_cache");
+
+export const appVersion = () => invoke<string>("app_version");
+
+export const checkUpdate = () => invoke<UpdateInfo>("check_update");

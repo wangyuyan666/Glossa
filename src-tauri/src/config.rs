@@ -253,6 +253,9 @@ pub struct Settings {
     /// 界面显示语言：默认跟随系统（system / en / zh）。
     #[serde(default)]
     pub ui_language: UiLanguage,
+    /// 启动时自动检查 GitHub Releases 更新（默认开启）。
+    #[serde(default = "default_true")]
+    pub auto_check_update: bool,
 }
 
 fn default_port() -> u16 {
@@ -315,6 +318,7 @@ impl Default for Settings {
             sync: SyncConfig::default(),
             chain_lookup_mode: ChainLookupMode::default(),
             ui_language: UiLanguage::default(),
+            auto_check_update: true,
         }
     }
 }

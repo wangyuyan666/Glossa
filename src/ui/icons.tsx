@@ -253,3 +253,26 @@ export const IconPrompt = svg(
     <path d="M14 3.5V8h5M8.5 12h7M8.5 16h5" />
   </>,
 );
+
+/** 设置导航：关于 */
+export const IconInfo = svg(
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 11v5M12 8h.01" />
+  </>,
+);
+
+/** 外链图标：地球 / 仓库 */
+export const IconGlobe = svg(
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.6 2.4 4 5.3 4 8.5s-1.4 6.1-4 8.5c-2.6-2.4-4-5.3-4-8.5s1.4-6.1 4-8.5z" />
+  </>,
+);
+
+/** 外链箭头 ↗ */
+export const IconExternalLink = svg(
+  <>
+    <path d="M7 17L17 7M9 7h8v8" />
+  </>,
+);

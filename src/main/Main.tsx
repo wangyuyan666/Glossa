@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import * as api from "../lib/api";
 import { setUiLanguage, useI18n } from "../lib/i18n";
 import * as speech from "../lib/speech";
-import type { ChainLookupMode, LookupPayload } from "../lib/types";
+import type { ChainLookupMode, LookupPayload, UpdateInfo } from "../lib/types";
 import { AskBox } from "../lookup/AskBox";
 import { LookupView } from "../lookup/LookupView";
 import { useLookup } from "../lookup/useLookup";
@@ -27,6 +27,7 @@ export function Main() {
   const [eudicConfigured, setEudicConfigured] = useState(false);
   const [chainLookupMode, setChainLookupMode] = useState<ChainLookupMode>("followUp");
   const [nativeLanguage, setNativeLanguage] = useState("中文");
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const queryInputRef = useRef<HTMLInputElement>(null);
 
   // 收起状态只是窗口布局偏好，没必要走后端 settings，放 localStorage 就够。
@@ -109,6 +110,22 @@ export function Main() {
     };
   }, []);
 
+  // 启动 3 秒后按设置决定是否静默检查一次 GitHub Releases 更新；断网或失败静默忽略。
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void api
+        .getSettings()
+        .then((s) => {
+          if (s.autoCheckUpdate === false) return;
+          return api.checkUpdate().then((info) => {
+            if (info.hasUpdate) setUpdateInfo(info);
+          });
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // 划词触发的查询。冷启动时事件可能早于本组件挂载，所以先主动取一次暂存的。
   useEffect(() => {
     void api.takePendingLookup().then((payload) => {
@@ -187,6 +204,22 @@ export function Main() {
             <span>{t.unconfiguredBanner}</span>
             <button type="button" onClick={() => void api.openSettings()}>
               {t.goToSettings}
+            </button>
+          </div>
+        )}
+
+        {updateInfo && (
+          <div className="banner">
+            <span>{t.updateAvailable(updateInfo.latestVersion)}</span>
+            <a
+              href={updateInfo.downloadUrl ?? updateInfo.releaseUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t.downloadUpdate}
+            </a>
+            <button type="button" onClick={() => setUpdateInfo(null)}>
+              {t.dismissBanner}
             </button>
           </div>
         )}

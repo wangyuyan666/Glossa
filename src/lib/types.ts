@@ -175,6 +175,8 @@ export interface Settings {
 
   /** 界面显示语言：默认跟随系统（system / en / zh） */
   uiLanguage: UiLanguage;
+  /** 启动时自动检查更新（默认开启） */
+  autoCheckUpdate: boolean;
 }
 
 export const DEFAULT_CAPTURE_SHORTCUT = "CommandOrControl+Shift+E";
@@ -289,6 +291,15 @@ export interface Voice {
 export interface AudioCacheStats {
   files: number;
   bytes: number;
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl: string | null;
+  notes: string;
 }
 
 export interface ChatMessage {
