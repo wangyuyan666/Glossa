@@ -12,11 +12,11 @@ macOS 上的 LLM 英语学习工具：跨 app 划词 → 主窗口给释义 → 
 
 | | 取词层 | 能拿到上下文 | 状态 |
 | --- | --- | --- | --- |
-| 阶段一 | PopClip → 本地 HTTP 端口 | 否 | 已实现 |
-| 阶段一补 | PopClip 扩展一键安装 | 否 | 已实现 |
+| 阶段一 | PopClip → 本地 HTTP 端口 | 有辅助功能权限时顺手 AX 补全，否则无 | 已实现 |
+| 阶段一补 | PopClip 扩展一键安装 | 同上 | 已实现 |
 | 阶段二 | 全局快捷键 + Accessibility API 取词 | 是 | 已实现 |
 
-两条取词路径**并存**，不互斥——PopClip 要点条上的图标，快捷键要按键，同一次选词不可能都触发。快捷键路径能拿到上下文，PopClip 路径作为无权限时的降级。两条路径统一产出 `LookupPayload { text, context }`，交由 `windows::present` 唤起主窗口，并记录触发前的前台应用 PID 供 `Esc` 退回。
+两条取词路径**并存**，不互斥——PopClip 要点条上的图标，快捷键要按键，同一次选词不可能都触发。快捷键路径直接走 AX 优先 + `Cmd+C` 兜底；PopClip 路径在收到请求且未自带上下文时，若已有辅助功能权限，也会在唤起主窗口前静默调用 `capture::capture_context_for` 补全原句上下文（并校验选区/上下文包含目标词，避免焦点切走串句），无权限时优雅降级。两条路径统一产出 `LookupPayload { text, context }`，交由 `windows::present` 唤起主窗口，并记录触发前的前台应用 PID 供 `Esc` 退回。
 
 ## 阶段二：快捷键取词
 
@@ -47,18 +47,21 @@ src-tauri/src/capture/
 
 ```
 src-tauri/src/
-  lib.rs          Tauri Builder、全部 #[tauri::command]、流式事件的编排
+  lib.rs          Tauri Builder、托盘菜单、全部 #[tauri::command]、流式事件的编排
   capture/        阶段二全局快捷键、AX 与剪贴板取词、上下文截取、权限与前台 app 恢复
-  history.rs      查询历史（SQLite）
-  templates.rs    提示词模板：统一释义正文、变量渲染、静态检查
+  history.rs      查询历史、多轮追问与词级标记（SQLite）
+  eudic.rs        欧路词典开放 API 生词本拉取与添加
+  backup.rs       单文件 JSON 备份与恢复（macOS 原生 NSSavePanel + 脱敏导出）
+  sync.rs         Cloudflare Workers 自动防抖同步、手动同步与远端删除/清空同步
+  templates.rs    提示词模板：统一释义正文（英文）、变量渲染、静态检查
   prompts.rs      拼首轮用户消息、定义三类实测样例
   popclip.rs      PopClip 扩展的生成与安装（package 一键）
-  config.rs       Settings 结构与磁盘读写（明文 JSON + 0600）
-  server.rs       本地取词监听（axum，只绑 127.0.0.1）
+  config.rs       Settings 结构与磁盘读写（明文 JSON + 0600）与原生语种解析
+  server.rs       本地取词监听（axum，只绑 127.0.0.1，收到 PopClip 请求时顺手 AX 补上下文）
   speech.rs       发音：`say` 子进程、嗓子列表、语速换算
-  windows.rs      窗口显示、label 常量、LookupPayload
+  windows.rs      窗口显示、按需建/毁设置窗口、label 常量、LookupPayload
   first_mouse.rs  绕过 WKWebView 吞掉首次点击的上游 bug（objc runtime，macOS only）
-  state.rs        跨命令共享状态（暂存查询、当前流的句柄）
+  state.rs        跨命令共享状态（暂存查询、当前流句柄、自动同步防抖句柄）
   llm/
     mod.rs        LlmProvider trait、协议分派、端点拼接
     openai.rs     OpenAI 兼容协议
@@ -70,23 +73,33 @@ src/
   lib/
     types.ts      与 Rust 侧一一对应的类型
     api.ts        invoke 的薄封装，所有后端调用都走这里
+    i18n.ts       界面显示语言（system / en / zh）字典与 hook
     stream.ts     llm-stream 事件的单例监听与按 streamId 分发
     jsonish.ts    容错的增量 JSON 解析
     imeClick.ts   补回输入法组词时被吞掉的第一次点击（macOS）
     speech.ts     挑嗓子、记谁在念；播放本身在 Rust 侧
   lookup/         查词逻辑与 UI
     useLookup.ts  一次查询的完整状态机：流式释义 + 多轮追问 + 落库
-    LookupView    释义卡片 + 对话的滚动区
+    LookupView    释义卡片 + 对话的滚动区 + 快捷键（⌘D/⌘E/⌘R/⌘P）
     AskBox        追问输入框
     SpeakButton   朗读按钮，正文里跟在文本后面的小喇叭
-  main/           主窗口：左历史栏 + 右查词区
-  settings/       设置窗口 UI
-    CaptureSection  取词那一节
+  main/           主窗口：左历史栏（全部/生词本 + 二次确认删除）+ 右查词区
+  settings/       设置窗口 UI（左侧分类导航）
+    CaptureSection  取词与快捷键
     PromptSection   提示词模板的选用与管理
     TemplateEditor  单个模板的编辑 + 静态检查 + 实测
-    SpeechSection   发音那一节：嗓子、语速、试听
+    SpeechSection   发音：嗓子、语速、试听
+    EudicSection    欧路词典生词本配置
+    SyncSection     Cloudflare Workers 云同步配置与手动同步
+    BackupSection   单文件备份与恢复
   ui/
-    icons.tsx     内联 SVG 图标，两个窗口共用
+    icons.tsx     内联 SVG 图标（统一 16–17u 视觉框），两个窗口共用
+
+worker/           自部署 Cloudflare Worker + D1 云同步服务端与响应式网页端（PWA）
+  src/index.ts    /api/ping、/api/sync、/api/star、/api/delete、/api/clear、/api/history*
+  src/pwa.ts      桌面同款「左历史 + 右详情」网页界面（含 Markdown 渲染与 ?token= 直达）
+  schema.sql      D1 表结构
+  wrangler.toml   Wrangler 部署配置
 ```
 
 两个窗口共用一份构建产物，CSS 也是同一份：`settings.css` 里的类名带 `settings-`
@@ -107,6 +120,8 @@ src/
 - **同行等高**：同一行并排的输入框、下拉框、文字按钮、纯图标按钮必须共用同一个高度 Token；纯图标按钮设为正方形（`width: var(--control-h); height: var(--control-h); padding: 0`）。
 - **固定高度按钮用 `line-height: 1`**：上下 `padding` 置 0、只用左右 `padding` 控宽，避免实心按钮（`.primary`）与白底描边按钮因基线/行高产生视觉高差。
 - **圆角一致**：大卡片用 `--radius-lg`（14px），主查询栏与内嵌子面板用 `--radius`（10px），标准表单控件与按钮用 `--radius-sm`（6px）；同一行内控件保持圆角一致。
+- **多语言标签列宽**：设置页表单标签列统一走 `--settings-label-w`（中文 `100px`，`:root[lang="en"]` 下放宽至 `148px`），新增表单项勿写死 `90px`。
+- **三种语言严格解耦**：界面显示语言（`uiLanguage`：`system` / `en` / `zh`，由 `i18n.ts` 与 Rust `UiLanguage::is_zh()` 覆盖前端、托盘菜单、保存对话框和窗口标题）、AI 解释语言（`nativeLanguage`）、提示词语言（内置模板固定英文）各司其职，新增界面文案须同时补齐 `i18n.ts` 中 `zh` 与 `en`。
 
 ## 提示词模板
 
@@ -191,14 +206,14 @@ src/
 
 ## 两个窗口
 
-| label | 用途 |
-| --- | --- |
-| `main` | 主窗口：左历史栏 + 右查词区。启动即开，划词也唤它 |
-| `settings` | 设置 |
+| label | 用途 | 生命周期 |
+| --- | --- | --- |
+| `main` | 主窗口：左历史栏 + 右查词区。启动即开，划词也唤它 | 启动预建，关闭只 `hide()` 不销毁 |
+| `settings` | 设置 | **按需创建，关闭即销毁**（省去常驻 WKWebView 与 `AutoFill` 进程） |
 
 曾经有第三个 `popup` 窗口（无边框、定位到光标旁）。删掉了：划词直接唤主窗口，界面收敛成两个。**别再加回来**——如果要做轻量浮层，先想清楚它和主窗口的分工，以及跨 Space 时 `set_focus` 会切换桌面这件事。
 
-窗口都是启动时建好、平时隐藏，关闭按钮只 `hide()` 不销毁（`lib.rs` 的 `on_window_event`），避免下次用到要重建 webview。因此 `RunEvent::Reopen` 必须处理——不然主窗口关掉后点 Dock 图标就再也打不开了。
+`main` 窗口启动时建好、平时隐藏，关闭按钮只 `hide()` 不销毁（`lib.rs` 的 `on_window_event`），因此 `RunEvent::Reopen` 必须处理——不然主窗口关掉后点 Dock 图标就再也打不开了。`settings` 窗口通过 `windows::show_settings` 按需创建（命令 `open_settings` 必须是 `async`，避免在 macOS 上建窗死锁），点关闭或取消直接销毁释放内存。
 
 应用必须保持**单实例**，`tauri-plugin-single-instance` 要放在 plugin 列表最前面。这里不只是一般的桌面应用习惯：本 app 占固定 127.0.0.1 端口。没有单实例时，第二个 `tauri dev` 进程会出现「端口绑定失败但窗口照开」的半残状态，两套一模一样的窗口并存，点到哪套和终端日志完全对不上。第二次启动现在只唤回已有主窗口。
 
@@ -254,6 +269,7 @@ compositionend  →  mouseup(button[设置])          ← 没有 pointerdown / m
 ```sql
 lookups(id, text, context, explanation, created_at)
 turns(id, lookup_id → lookups.id ON DELETE CASCADE, seq, role, content)
+word_flags(norm_text PRIMARY KEY, starred, eudic_synced, updated_at)
 ```
 
 - `explanation` 存**释义的原始 JSON 字符串**，不拆字段。前端恢复历史时仍走 `parsePartialJson`，和流式路径共用同一套渲染——模型输出被截断的旧记录也能正常显示。
@@ -292,7 +308,15 @@ turns(id, lookup_id → lookups.id ON DELETE CASCADE, seq, role, content)
 
 **用本地端口而不是 `glossa://` deep link。** macOS 不支持运行时注册 URL scheme，deep link 只有装到 `/Applications` 的打包 .app 才能测，`tauri dev` 下无法调试。另外 PopClip 的 url action 会顺带打开浏览器标签页，所以片段用的是 shell script action。
 
-**两个窗口常驻不销毁。** 关闭按钮只 `hide()`（`lib.rs` 的 `on_window_event`），避免每次查询重建 webview。
+**主窗口常驻不销毁，设置窗口按需建毁。** 主窗口关闭按钮只 `hide()`（`lib.rs` 的 `on_window_event`），保证划词响应瞬时；设置窗口关闭直接销毁，平时不占用第二个 WKWebView 渲染进程。
+
+## 云同步（Cloudflare Workers + D1）
+
+`src-tauri/src/sync.rs` + `worker/`：
+
+- **自动防抖同步**：本地新增释义、追加追问、切换收藏、欧路同步、恢复备份后，调用 `sync::schedule_auto_sync` 延迟 1.5 秒合并为一次后台 `POST /api/sync` 双向合并；未配置 `worker_url` / `token` 时静默跳过。
+- **删除/清空同步**：本地 `history_delete` / `history_clear` 分别触发 `POST /api/delete` / `POST /api/clear`，避免删除的记录下次合并时从云端复活。
+- **网页端（`worker/src/pwa.ts`）**：自包含零构建单页，复用桌面端「左历史 + 右详情」样式与色标卡片，移动端自适应为原生列表→详情切换并支持系统返回手势、`?token=` 直达登录及 Markdown 追问渲染。
 
 ## 加一个新的 LLM 协议
 
@@ -371,4 +395,4 @@ curl -X POST http://127.0.0.1:8765/lookup \
 
 ## 尚未实现
 
-生词本、复习（FSRS）、本地词典即时层、结果缓存。都在阶段二之后，见 README 的路线图。
+复习（FSRS）、本地词典即时层、结果缓存。见 README 的路线图。

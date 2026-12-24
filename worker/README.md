@@ -1,9 +1,9 @@
-# Glossa Cloud Sync Worker & Mobile PWA
+# Glossa Cloud Sync Worker & Web Viewer
 
-基于 Cloudflare Workers + D1 的轻量云同步与移动端复习 PWA：
+基于 Cloudflare Workers + D1 的云同步服务端与网页端（PWA）：
 
-- 桌面端 Glossa 通过 `POST /api/sync` 与 D1 双向合并同步历史记录、追问对话和生词本标记。
-- 手机浏览器打开部署后的 Worker 地址即可免装 App 使用原句挖空卡片复习、朗读、以及浏览全部历史与生词（支持添加到主屏幕作为 PWA）。
+- **自动同步**：桌面端 Glossa 新增查询、追问、收藏、欧路同步或删除记录时，自动防抖同步到 D1（也支持在设置页手动「立即同步」）。
+- **桌面同款网页端**：浏览器打开 Worker 地址即可按「左侧历史（搜索 / 全部 / 生词本）+ 右侧完整详情卡片（含高亮原句、朗读、收藏、Markdown 追问记录）」随时查看，移动端自动切换为列表→详情视图，支持添加到主屏幕与 `?token=你的密钥` 直达登录。
 
 ## 部署步骤
 
@@ -21,7 +21,7 @@ npx wrangler d1 create glossa-db
 # 3. 初始化表结构
 npx wrangler d1 execute glossa-db --remote --file=schema.sql
 
-# 4. 设置访问密钥（自定义一串随机密码，桌面端设置与手机端登录都用同一个）
+# 4. 设置访问密钥（自定义一串随机密码，桌面端设置与网页端登录共用）
 npx wrangler secret put SYNC_TOKEN
 
 # 5. 部署 Worker
@@ -29,5 +29,5 @@ npx wrangler deploy
 ```
 
 部署完成后：
-1. 在 Glossa 桌面端「设置 → 通用与存储 → 云同步（Cloudflare Workers）」填入部署后的 Worker 地址与 `SYNC_TOKEN`，点保存并「立即同步」。
-2. 在手机浏览器打开同一个 Worker 地址，输入 `SYNC_TOKEN` 即可开始复习，建议通过浏览器「添加到主屏幕」以 PWA 方式使用。
+1. 在 Glossa 桌面端「设置 → 通用与存储 → 云同步（Cloudflare Workers）」填入部署后的 Worker 地址与 `SYNC_TOKEN`，点「保存」后即可自动同步（可点「立即同步」完成首次全量同步）。
+2. 手机或浏览器打开 `https://<你的worker地址>?token=<SYNC_TOKEN>` 即可直接登录查看（登录后会自动清除地址栏里的 `token` 参数并记住凭证）。
