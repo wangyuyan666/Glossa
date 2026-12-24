@@ -48,31 +48,44 @@ async fn lookup_get(
     State(app): State<AppHandle>,
     Query(params): Query<LookupParams>,
 ) -> (StatusCode, &'static str) {
-    handle(&app, params)
+    handle(&app, params).await
 }
 
 async fn lookup_post(
     State(app): State<AppHandle>,
     Form(params): Form<LookupParams>,
 ) -> (StatusCode, &'static str) {
-    handle(&app, params)
+    handle(&app, params).await
 }
 
-fn handle(app: &AppHandle, params: LookupParams) -> (StatusCode, &'static str) {
+async fn handle(app: &AppHandle, params: LookupParams) -> (StatusCode, &'static str) {
     let text = params.q.trim().to_string();
     if text.is_empty() {
         return (StatusCode::BAD_REQUEST, "empty selection");
     }
 
-    let payload = LookupPayload {
-        text,
-        context: params.context.filter(|c| !c.trim().is_empty()),
+    // 记下触发时的前台应用，查完按 Esc 可直接切回原应用；
+    // 同时在唤起主窗口之前，若已有辅助功能权限，顺手走 AX 补全所在原句上下文。
+    let frontmost_pid = if !crate::capture::is_self_frontmost() {
+        let pid = crate::capture::frontmost_app_pid();
+        crate::state::set_previous_app(app, pid);
+        pid
+    } else {
+        None
     };
 
-    // 记下触发时的前台应用，查完按 Esc 可直接切回原应用。
-    if !crate::capture::is_self_frontmost() {
-        crate::state::set_previous_app(app, crate::capture::frontmost_app_pid());
+    let mut context = params.context.filter(|c| !c.trim().is_empty());
+    if context.is_none() && frontmost_pid.is_some() {
+        let text_for_ax = text.clone();
+        context = tokio::task::spawn_blocking(move || {
+            crate::capture::capture_context_for(&text_for_ax, frontmost_pid)
+        })
+        .await
+        .ok()
+        .flatten();
     }
+
+    let payload = LookupPayload { text, context };
 
     // 前端可能还没挂上监听（冷启动首次查询），先存一份供其挂载后主动取。
     crate::state::set_pending_lookup(app, payload.clone());

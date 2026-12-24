@@ -163,6 +163,55 @@ pub fn capture_selection(frontmost_pid: Option<i32>) -> Option<Selection> {
     })
 }
 
+/// 供 PopClip 等外部取词入口在「未自带上下文」时顺手补全原句上下文。
+///
+/// 仅在已获辅助功能权限且前台不是 Glossa 自己时静默尝试（绝不弹权限框），
+/// 并校验 AX 读到的选区或上下文确实包含目标词，避免焦点刚切走时串入无关句子。
+pub fn capture_context_for(text: &str, frontmost_pid: Option<i32>) -> Option<String> {
+    if !permission::is_trusted() {
+        return None;
+    }
+    let sel = ax::capture(frontmost_pid)?;
+    let ctx = sel.context?;
+    if context_matches_text(text, &sel.text, &ctx) {
+        Some(ctx)
+    } else {
+        None
+    }
+}
+
+fn context_matches_text(target: &str, ax_text: &str, ctx: &str) -> bool {
+    let target = target.trim().to_lowercase();
+    if target.is_empty() {
+        return false;
+    }
+    ax_text.trim().to_lowercase() == target || ctx.to_lowercase().contains(&target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::context_matches_text;
+
+    #[test]
+    fn accepts_matching_selection_or_containing_context() {
+        assert!(context_matches_text(
+            "resilient",
+            "Resilient",
+            "Teams stay resilient under pressure."
+        ));
+        assert!(context_matches_text(
+            "under pressure",
+            "pressure",
+            "Teams stay resilient under pressure."
+        ));
+        assert!(!context_matches_text(
+            "resilient",
+            "different",
+            "Completely unrelated sentence."
+        ));
+    }
+}
+
 /// 当前前台应用的 PID。
 pub fn frontmost_app_pid() -> Option<i32> {
     #[cfg(target_os = "macos")]

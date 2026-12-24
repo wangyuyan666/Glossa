@@ -208,7 +208,8 @@ const zh = {
   toggleShortcutLabel: "唤出快捷键",
   toggleUnsaved: "唤出快捷键尚未保存，请点底部「保存」后生效。",
   popclipHeading: "PopClip 扩展",
-  popclipDesc: "无需辅助功能权限，选中英文后点 PopClip 条上的 Glossa 图标查询（拿不到上下文）。",
+  popclipDesc:
+    "选中英文后点 PopClip 条上的 Glossa 图标即可查询；若已授予辅助功能权限，会自动尝试带出所在原句作为上下文。",
   listenPort: "本地监听端口",
   portRestartHint: "改端口后需重启 Glossa，并重新安装一次 PopClip 扩展。",
   portDirtyHint: (port: number) =>
@@ -532,7 +533,7 @@ const en: Dict = {
   toggleUnsaved: "Toggle shortcut is unsaved. Click Save below to apply.",
   popclipHeading: "PopClip Extension",
   popclipDesc:
-    "No Accessibility permission required. Select text and click Glossa in PopClip (without context).",
+    "Select text and click Glossa in PopClip to look it up. If Accessibility permission is granted, surrounding context is also captured automatically.",
   listenPort: "Local Port",
   portRestartHint: "Restart Glossa and reinstall the PopClip extension after changing the port.",
   portDirtyHint: (port: number) =>
